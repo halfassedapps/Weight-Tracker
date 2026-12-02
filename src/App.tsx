@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminLogin } from './components/AdminLogin';
 import { InjectionDayBanner } from './components/InjectionDayBanner';
+import { Footer } from './components/layout/Footer';
 import { useAuth } from './hooks/useAuth';
 import { WeightPage } from './pages/WeightPage';
 import { BpPage } from './pages/BpPage';
@@ -82,6 +83,7 @@ function AppShell() {
         <Route path="/videos" element={<VideosPage />} />
         <Route path="/share" element={<SharePage />} />
       </Routes>
+      {!isShare && <Footer />}
     </>
   );
 }

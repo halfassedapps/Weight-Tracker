@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { AnnotationModal } from '../../AnnotationModal';
 import { Card } from '../../Card';
 import { CopyLinkButton } from '../../CopyLinkButton';
 import { InfoDot } from '../../InfoDot';
@@ -16,6 +17,7 @@ import { useViewMode } from '../../../hooks/useViewMode';
 import { BMI_RANGES, bmiCategory, lbsAtBmi } from '../../../lib/domain/format';
 import { TREND_PERIOD_OPTIONS, type AggregateId } from '../../../lib/domain/trendLine';
 import { safeSetItem } from '../../../lib/storage';
+import type { WeightAnnotation } from '../../../lib/gist/types';
 import { Chart } from './Chart';
 import { Table } from './Table';
 import { TrendLinesMenu } from './TrendLinesMenu';
@@ -68,6 +70,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
   const series = useWeightSeries(gist, range, { aggregate, trendDays, trendModes });
   const svgRef = useRef<SVGSVGElement>(null);
 
+  const [annoModal, setAnnoModal] = useState<'new' | WeightAnnotation | null>(null);
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalDraft, setGoalDraft] = useState('');
   const [editingDrift, setEditingDrift] = useState(false);
@@ -110,6 +113,34 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
     const snapped = Math.round(n * 2) / 2;
     if (snapped === gist.maintenanceDriftLbs) return;
     gistWrite.mutate((current) => ({ ...current, maintenanceDriftLbs: snapped }));
+  };
+
+  // Keyed by id: add-or-replace on save, filter-out on delete — both ported
+  // from V1's saveWeightAnnotation/deleteWeightAnnotation (index.html:9582-
+  // 9605), returning a boolean so AnnotationModal can show its own inline
+  // error without this component needing to know about that UI.
+  const saveAnnotation = async (a: WeightAnnotation): Promise<boolean> => {
+    try {
+      await gistWrite.mutateAsync((current) => ({
+        ...current,
+        weightAnnotations: [...current.weightAnnotations.filter((x) => x.id !== a.id), a],
+      }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const deleteAnnotation = async (id: string): Promise<boolean> => {
+    try {
+      await gistWrite.mutateAsync((current) => ({
+        ...current,
+        weightAnnotations: current.weightAnnotations.filter((x) => x.id !== id),
+      }));
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const commitHeight = () => {
@@ -357,6 +388,19 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
           goalLbs={gist.goalLbs}
           maintenanceDriftLbs={gist.maintenanceDriftLbs}
           hideInjections={forceViewOnly || !showInjections}
+          annotations={gist.weightAnnotations}
+          isAdmin={isAdmin}
+          onAddAnnotation={isAdmin ? () => setAnnoModal('new') : undefined}
+          onEditAnnotation={isAdmin ? (a) => setAnnoModal(a) : undefined}
+        />
+      )}
+
+      {annoModal && (
+        <AnnotationModal
+          initial={annoModal === 'new' ? null : annoModal}
+          onSave={saveAnnotation}
+          onDelete={annoModal !== 'new' ? () => deleteAnnotation(annoModal.id) : undefined}
+          onClose={() => setAnnoModal(null)}
         />
       )}
 

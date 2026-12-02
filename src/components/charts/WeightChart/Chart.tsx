@@ -1,11 +1,16 @@
-import { useMemo, useState, type RefObject } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import { lbsAtMs } from '../../../lib/domain/weightSeries';
+import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
+import type { WeightAnnotation } from '../../../lib/gist/types';
 import type { WeightSeries } from './useWeightSeries';
 
 const VW = 360;
 const VH = 200;
-const PAD_BASE = { r: 14, b: 30, l: 38 };
+// +ANNO_ROW_H carves out a dedicated row, below the plotted line, for the
+// annotation pills — ported from V1 (index.html:5413-5418).
+const ANNO_ROW_H = 12;
+const PAD_BASE = { r: 14, b: 30 + ANNO_ROW_H, l: 38 };
 // Dose-callout pills (below) live in a dedicated band above the plotted
 // line, clear of the data entirely — only reserved while they're actually
 // drawn (hideInjections off), otherwise it's just dead space at the top.
@@ -20,6 +25,11 @@ interface ChartProps {
   maintenanceDriftLbs: number;
   /** Share view only — flattens the per-dose line coloring so a public link never implies dosing history. */
   hideInjections?: boolean;
+  annotations: WeightAnnotation[];
+  /** Admin-only controls (add/edit/delete) — pills themselves always render, same as V1's share view. */
+  isAdmin?: boolean;
+  onAddAnnotation?: () => void;
+  onEditAnnotation?: (a: WeightAnnotation) => void;
 }
 
 interface TipState {
@@ -29,14 +39,40 @@ interface TipState {
   maint: 'start' | 'stop' | null;
 }
 
-export function Chart({ svgRef, series, goalLbs, maintenanceDriftLbs, hideInjections = false }: ChartProps) {
+function fmtShort(dateStr: string) {
+  return new Date(`${dateStr}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export function Chart({
+  svgRef,
+  series,
+  goalLbs,
+  maintenanceDriftLbs,
+  hideInjections = false,
+  annotations,
+  isAdmin = false,
+  onAddAnnotation,
+  onEditAnnotation,
+}: ChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
+  const [annoTip, setAnnoTip] = useState<string | null>(null);
+  const [addBtnTip, setAddBtnTip] = useState(false);
+  const annoHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, viewStartMs, viewEndMs } = series;
   const points = displayPts;
 
   const PAD = { ...PAD_BASE, t: hideInjections ? 14 : 32 };
   const CW = VW - PAD.l - PAD.r;
   const CH = VH - PAD.t - PAD.b;
+  const ANNO_ROW_Y = PAD.t + CH + 4;
+
+  const showAnno = (id: string) => {
+    clearTimeout(annoHideTimer.current);
+    setAnnoTip(id);
+  };
+  const scheduleHideAnno = () => {
+    annoHideTimer.current = setTimeout(() => setAnnoTip(null), 150);
+  };
 
   const maxLbs = Math.max(...points.map((p) => p.lbs)) + 5;
   const minLbs = goalLbs - 8;
@@ -254,6 +290,60 @@ export function Chart({ svgRef, series, goalLbs, maintenanceDriftLbs, hideInject
         />
       ))}
 
+      {/* Annotation pills (vacation/sick/etc. date ranges) — ported from V1
+          (index.html:6737-6806). Rendered as a dedicated row below the
+          plotted line (ANNO_ROW_Y, carved out of PAD.b) with a dashed guide
+          line through the full chart height, so the pill marks exactly
+          which date(s) it covers without overlapping the data itself. */}
+      {annotations.map((a) => {
+        const aStartMs = new Date(`${a.startDate}T12:00:00`).getTime();
+        const aEndMs = new Date(`${a.endDate}T12:00:00`).getTime();
+        const sameDay = a.startDate === a.endDate;
+        const gx1 = Math.max(PAD.l, Math.min(xOf(aStartMs), PAD.l + CW));
+        const gx2 = Math.max(PAD.l, Math.min(xOf(aEndMs), PAD.l + CW));
+        const pillCx = sameDay ? gx1 : (gx1 + gx2) / 2;
+        const maxPillW = sameDay ? 56 : Math.max(36, Math.min(72, gx2 - gx1));
+        const maxChars = Math.max(1, Math.floor((maxPillW - 8) / 3.4));
+        const shortLabel = a.label.length > maxChars ? `${a.label.slice(0, Math.max(1, maxChars - 1))}…` : a.label;
+        const pillW = sameDay ? Math.max(20, Math.min(56, 8 + shortLabel.length * 3.4)) : maxPillW;
+        const pillY = ANNO_ROW_Y;
+        const pillH = 9;
+        return (
+          <g key={a.id}>
+            {!sameDay && <rect x={gx1} y={PAD.t} width={gx2 - gx1} height={CH} fill={a.bgColor} opacity={0.1} />}
+            <line x1={gx1} y1={PAD.t} x2={gx1} y2={PAD.t + CH} stroke={a.bgColor} strokeOpacity={0.35} strokeWidth={0.75} strokeDasharray="2,2" />
+            {!sameDay && <line x1={gx2} y1={PAD.t} x2={gx2} y2={PAD.t + CH} stroke={a.bgColor} strokeOpacity={0.35} strokeWidth={0.75} strokeDasharray="2,2" />}
+            <g
+              style={{ cursor: 'pointer' }}
+              onMouseEnter={() => showAnno(a.id)}
+              onMouseLeave={scheduleHideAnno}
+              onClick={() => setAnnoTip((t) => (t === a.id ? null : a.id))}
+            >
+              <rect x={pillCx - pillW / 2 - 3} y={pillY - 3} width={pillW + 6} height={pillH + 6} fill="transparent" />
+              <rect x={pillCx - pillW / 2} y={pillY} width={pillW} height={pillH} rx={2} fill={a.bgColor} />
+              <text x={pillCx} y={pillY + pillH / 2 + 2.3} textAnchor="middle" fontSize={4.8} fontWeight={700} fill={a.textColor}>
+                {shortLabel}
+              </text>
+            </g>
+          </g>
+        );
+      })}
+
+      {/* + Note button — same row as the annotation pills, left margin. */}
+      {isAdmin && onAddAnnotation && (
+        <g
+          style={{ cursor: 'pointer' }}
+          onClick={onAddAnnotation}
+          onMouseEnter={() => setAddBtnTip(true)}
+          onMouseLeave={() => setAddBtnTip(false)}
+        >
+          <circle cx={PAD.l / 2} cy={ANNO_ROW_Y + 4.5} r={6} fill="transparent" />
+          <circle cx={PAD.l / 2} cy={ANNO_ROW_Y + 4.5} r={3.5} fill="#f0f6ff" stroke="#4a90d9" strokeWidth={0.5} />
+          <line x1={PAD.l / 2 - 2} y1={ANNO_ROW_Y + 4.5} x2={PAD.l / 2 + 2} y2={ANNO_ROW_Y + 4.5} stroke="#4a90d9" strokeWidth={1.1} strokeLinecap="round" />
+          <line x1={PAD.l / 2} y1={ANNO_ROW_Y + 2.5} x2={PAD.l / 2} y2={ANNO_ROW_Y + 6.5} stroke="#4a90d9" strokeWidth={1.1} strokeLinecap="round" />
+        </g>
+      )}
+
       {/* Y grid + axis */}
       <line x1={PAD.l} y1={PAD.t} x2={PAD.l} y2={PAD.t + CH} stroke="rgba(0,0,0,.1)" strokeWidth={0.5} />
       <line x1={PAD.l} y1={PAD.t + CH} x2={PAD.l + CW} y2={PAD.t + CH} stroke="rgba(0,0,0,.1)" strokeWidth={0.5} />
@@ -323,8 +413,9 @@ export function Chart({ svgRef, series, goalLbs, maintenanceDriftLbs, hideInject
         />
       ))}
 
-      {/* Hover tooltip */}
+      {/* Hover tooltip — suppressed while an annotation popover is open, same as V1 */}
       {tip &&
+        !annoTip &&
         (() => {
           const maintLabel = maintToggleLabel(tip.maint);
           const modeLabel =
@@ -357,6 +448,84 @@ export function Chart({ svgRef, series, goalLbs, maintenanceDriftLbs, hideInject
                   {maintLabel}
                 </text>
               )}
+            </g>
+          );
+        })()}
+
+      {/* Annotation popover — rendered last so it always wins z-order,
+          styled in the annotation's own colors. Ported from V1
+          (index.html:6976-7030); the delete/edit affordances are plain
+          text buttons here instead of V1's emoji + foreignObject trick. */}
+      {annoTip &&
+        (() => {
+          const a = annotations.find((x) => x.id === annoTip);
+          if (!a) return null;
+          const aStartMs = new Date(`${a.startDate}T12:00:00`).getTime();
+          const aEndMs = new Date(`${a.endDate}T12:00:00`).getTime();
+          const sameDay = a.startDate === a.endDate;
+          const gx1 = Math.max(PAD.l, Math.min(xOf(aStartMs), PAD.l + CW));
+          const gx2 = Math.max(PAD.l, Math.min(xOf(aEndMs), PAD.l + CW));
+          const anchorX = sameDay ? gx1 : (gx1 + gx2) / 2;
+          const dateStr = sameDay ? fmtShort(a.startDate) : `${fmtShort(a.startDate)} – ${fmtShort(a.endDate)}`;
+          const TW = 110;
+          const descLines = a.description ? wrapText(a.description, 32) : [];
+          const descLineH = 6.5;
+          const TH = 20 + (descLines.length ? descLines.length * descLineH + 3 : 0) + (isAdmin ? 9 : 0);
+          const tx = Math.max(2, Math.min(anchorX - TW / 2, VW - TW - 2));
+          const ty = Math.max(PAD.t, ANNO_ROW_Y - TH - 4);
+          return (
+            <g style={{ pointerEvents: 'auto' }} onMouseEnter={() => showAnno(a.id)} onMouseLeave={scheduleHideAnno}>
+              <rect x={tx} y={ty} width={TW} height={TH} rx={5} fill={a.bgColor} />
+              <text x={tx + 8} y={ty + 10} fontSize={6.5} fontWeight={700} fill={a.textColor}>
+                {a.label}
+              </text>
+              {descLines.map((line, i) => (
+                <text key={i} x={tx + 8} y={ty + 19 + i * descLineH} fontSize={4.8} fill={a.textColor} opacity={0.9}>
+                  {line}
+                </text>
+              ))}
+              <text x={tx + 8} y={ty + TH - 5} fontSize={4.3} fill={a.textColor} opacity={0.65}>
+                {dateStr}
+              </text>
+              {isAdmin && onEditAnnotation && (
+                <text
+                  x={tx + TW - 10}
+                  y={ty + TH - 5}
+                  fontSize={5.5}
+                  fontWeight={700}
+                  fill={a.textColor}
+                  textAnchor="end"
+                  style={{ cursor: 'pointer' }}
+                  opacity={0.85}
+                  onClick={() => {
+                    onEditAnnotation(a);
+                    setAnnoTip(null);
+                  }}
+                >
+                  Edit
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+      {/* + Note button tooltip */}
+      {isAdmin &&
+        addBtnTip &&
+        (() => {
+          const TW = 118;
+          const TH = 26;
+          const tx = Math.max(2, Math.min(PAD.l / 2 - 10, VW - TW - 2));
+          const ty = Math.max(PAD.t + 2, ANNO_ROW_Y - TH - 6);
+          return (
+            <g style={{ pointerEvents: 'none' }}>
+              <rect x={tx} y={ty} width={TW} height={TH} rx={4} fill="rgba(28,28,30,.92)" />
+              <text x={tx + 8} y={ty + 11} fontSize={5.5} fontWeight={700} fill="#fff">
+                Add Note
+              </text>
+              <text x={tx + 8} y={ty + 20} fontSize={4.3} fill="rgba(255,255,255,.6)">
+                Mark a date range, e.g. vacation
+              </text>
             </g>
           );
         })()}

@@ -23,9 +23,15 @@ category, or `lint` exiting non-zero, as a real regression to fix.
 
 ## Architecture
 
-This is a from-scratch Vite/React/TS rewrite of `halfassedapps/Weight-Tracker` ("V1" — a single
+This is a from-scratch Vite/React/TS rewrite of `halfassedapps/Weight-TrackerV1` ("V1" — a single
 10,000+ line `index.html`, no build step, no tests, deployed from its `github-pages-gist` branch).
 V1 keeps running indefinitely; this is not a migration-in-place. Full rationale: `README.md`.
+
+**URL cutover (done):** this repo was renamed from `weight-trackerV2` to `Weight-Tracker`, taking
+over the plain name/path (`https://halfassedapps.github.io/Weight-Tracker/`) once V2 reached
+parity; V1 was renamed to `Weight-TrackerV1` to free that name. `vite.config.ts`'s `base` and the
+one cross-repo reference (`src/hooks/useBodyScans.ts`, which reads V1's body-scan videos) were
+updated to match — if either repo is ever renamed again, both need to change together.
 
 **The only integration surface between V1 and V2 is one shared GitHub Gist** (ID in
 `src/lib/gist/client.ts`, file `weight-data.json`) that both apps — plus a Python watcher and an MCP

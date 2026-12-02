@@ -1,5 +1,5 @@
 // Ported from V1's fetchBodyScans (index.html:717-735) — body-scan progress
-// videos live as files in V1's own repo (halfassedapps/Weight-Tracker,
+// videos live as files in V1's own repo (halfassedapps/Weight-TrackerV1,
 // body-scans/ directory on the github-pages-gist branch), read anonymously
 // via the public GitHub Contents API. Unrelated to this repo or the Gist;
 // V2 just reads the same public listing V1 already does.
@@ -20,7 +20,7 @@ interface GithubContentFile {
 }
 
 async function fetchBodyScans(): Promise<BodyScanVideo[]> {
-  const res = await fetch('https://api.github.com/repos/halfassedapps/Weight-Tracker/contents/body-scans?ref=github-pages-gist', {
+  const res = await fetch('https://api.github.com/repos/halfassedapps/Weight-TrackerV1/contents/body-scans?ref=github-pages-gist', {
     headers: { Accept: 'application/vnd.github.v3+json' },
   });
   if (!res.ok) return [];

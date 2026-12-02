@@ -1,5 +1,5 @@
 // The Gist data contract — kept 1:1 with V1's `parseGistPayload`/`patchGist`
-// (halfassedapps/Weight-Tracker, index.html:669-807). V2 reads and writes the
+// (halfassedapps/Weight-TrackerV1, index.html:669-807). V2 reads and writes the
 // exact same Gist (`GIST_ID` in client.ts), so this file is the single source
 // of truth both apps must agree on. Do not add a field here without also
 // confirming V1 and the Python watcher (watcher/weight_export_watcher.py)

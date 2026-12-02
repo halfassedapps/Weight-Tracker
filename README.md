@@ -1,6 +1,6 @@
 # Weight Tracker V2
 
-A clean Vite + React + TypeScript rewrite of [halfassedapps/Weight-Tracker](https://github.com/halfassedapps/Weight-Tracker) ("V1" below) — a personal weight/GLP-1-dosing/nutrition tracker.
+A clean Vite + React + TypeScript rewrite of [halfassedapps/Weight-TrackerV1](https://github.com/halfassedapps/Weight-TrackerV1) ("V1" below) — a personal weight/GLP-1-dosing/nutrition tracker. This repo took over the `Weight-Tracker` name from V1 in a cutover once V2 reached parity.
 
 ## Relationship to V1
 

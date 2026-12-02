@@ -1,4 +1,4 @@
-// Reads/writes the exact same Gist V1 (halfassedapps/Weight-Tracker) and its
+// Reads/writes the exact same Gist V1 (halfassedapps/Weight-TrackerV1) and its
 // Python watcher (watcher/weight_export_watcher.py) use. See types.ts for the
 // schema this round-trips and validate.ts for the normalization every read
 // and write goes through.

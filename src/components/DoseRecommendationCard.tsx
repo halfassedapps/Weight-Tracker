@@ -39,7 +39,7 @@ const LOSS_PHASE_CAL_STEP = 100;
 
 const LS_DOSE_HOLD_KEY = 'weight-tracker-v2:doseHold';
 // Deliberately V1's own key, not a V2-prefixed one: V1
-// (halfassedapps.github.io/Weight-Tracker/) and V2 (.../weight-trackerV2/)
+// (halfassedapps.github.io/Weight-TrackerV1/) and V2 (.../Weight-Tracker/)
 // share the same localStorage origin (github.io is origin-scoped, not
 // path-scoped), and both apps compute this value with the identical
 // stickyMeasuredTdee formula off the identical Gist data. A one-time

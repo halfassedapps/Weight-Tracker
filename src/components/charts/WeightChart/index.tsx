@@ -27,6 +27,7 @@ const LS_AGGREGATE_KEY = 'weight-tracker-v2:weight:aggregate';
 const LS_TREND_DAYS_KEY = 'weight-tracker-v2:weight:trendDays';
 const LS_TREND_MODES_KEY = 'weight-tracker-v2:weight:trendModes';
 const LS_SHOW_INJECTIONS_KEY = 'weight-tracker-v2:weight:showInjections';
+const LS_SHOW_ANNOTATIONS_KEY = 'weight-tracker-v2:weight:showAnnotations';
 
 interface WeightChartProps {
   /** Share view only — forces view-only (no admin editing) and hides
@@ -51,6 +52,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
     }
   });
   const [showInjections, setShowInjectionsState] = useState(() => localStorage.getItem(LS_SHOW_INJECTIONS_KEY) !== 'false');
+  const [showAnnotations, setShowAnnotationsState] = useState(() => localStorage.getItem(LS_SHOW_ANNOTATIONS_KEY) !== 'false');
   const setAggregate = (v: AggregateId) => {
     setAggregateState(v);
     safeSetItem(LS_AGGREGATE_KEY, v);
@@ -66,6 +68,10 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
   const setShowInjections = (v: boolean) => {
     setShowInjectionsState(v);
     safeSetItem(LS_SHOW_INJECTIONS_KEY, String(v));
+  };
+  const setShowAnnotations = (v: boolean) => {
+    setShowAnnotationsState(v);
+    safeSetItem(LS_SHOW_ANNOTATIONS_KEY, String(v));
   };
   const series = useWeightSeries(gist, range, { aggregate, trendDays, trendModes });
   const svgRef = useRef<SVGSVGElement>(null);
@@ -295,6 +301,12 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
           <input type="checkbox" checked={showInjections} onChange={(e) => setShowInjections(e.target.checked)} className="accent-blue-600" />
           Show injection data
         </label>
+        {gist.weightAnnotations.length > 0 && (
+          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 cursor-pointer">
+            <input type="checkbox" checked={showAnnotations} onChange={(e) => setShowAnnotations(e.target.checked)} className="accent-blue-600" />
+            Show annotations
+          </label>
+        )}
       </div>
 
       {isAdmin && (
@@ -388,7 +400,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
           goalLbs={gist.goalLbs}
           maintenanceDriftLbs={gist.maintenanceDriftLbs}
           hideInjections={forceViewOnly || !showInjections}
-          annotations={gist.weightAnnotations}
+          annotations={showAnnotations ? gist.weightAnnotations : []}
           isAdmin={isAdmin}
           onAddAnnotation={isAdmin ? () => setAnnoModal('new') : undefined}
           onEditAnnotation={isAdmin ? (a) => setAnnoModal(a) : undefined}

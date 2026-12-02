@@ -7,10 +7,21 @@ import type { WeightSeries } from './useWeightSeries';
 
 const VW = 360;
 const VH = 200;
-// +ANNO_ROW_H carves out a dedicated row, below the plotted line, for the
-// annotation pills — ported from V1 (index.html:5413-5418).
-const ANNO_ROW_H = 12;
-const PAD_BASE = { r: 14, b: 30 + ANNO_ROW_H, l: 38 };
+// Annotation pills sit in their own row below the x-axis month labels (not
+// above the plotted line, where they used to collide with those labels).
+// Sized down from the original V1-ported dimensions (pillH 9, fontSize 4.8)
+// since full-size pills crowded the axis once there could be several in
+// view; ANNO_ROW_H reserves room for however many rows the current view's
+// annotations actually stack into (computed below, before PAD/CH), not a
+// fixed worst case.
+const ANNO_SCALE = 0.65;
+const ANNO_PILL_H = 9 * ANNO_SCALE;
+const ANNO_FONT_SIZE = 4.8 * ANNO_SCALE;
+const ANNO_ROW_GAP = 1.5;
+const ANNO_COL_GAP = 2;
+const ANNO_TOP_GAP = 7;
+const ANNO_BOTTOM_MARGIN = 2;
+const PAD_LR = { l: 38, r: 14 };
 // Dose-callout pills (below) live in a dedicated band above the plotted
 // line, clear of the data entirely — only reserved while they're actually
 // drawn (hideInjections off), otherwise it's just dead space at the top.
@@ -61,10 +72,46 @@ export function Chart({
   const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, viewStartMs, viewEndMs } = series;
   const points = displayPts;
 
-  const PAD = { ...PAD_BASE, t: hideInjections ? 14 : 32 };
-  const CW = VW - PAD.l - PAD.r;
+  const PAD_T = hideInjections ? 14 : 32;
+  const CW = VW - PAD_LR.l - PAD_LR.r;
+  const xOf = (ms: number) => PAD_LR.l + ((ms - viewStartMs) / (viewEndMs - viewStartMs || 1)) * CW;
+
+  // Annotation pill placement — date-ordered; a pill that would overlap the
+  // previous one already placed in a row drops to the next row down, so
+  // close-together annotations stack instead of colliding (e.g. "Sick" and
+  // a same-week note). Computed before PAD/CH below, since the row count
+  // determines how much vertical room the chart needs to reserve.
+  const annoPlacements = useMemo(() => {
+    const sorted = [...annotations].sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const rowRight: number[] = [];
+    return sorted.map((a) => {
+      const aStartMs = new Date(`${a.startDate}T12:00:00`).getTime();
+      const aEndMs = new Date(`${a.endDate}T12:00:00`).getTime();
+      const sameDay = a.startDate === a.endDate;
+      const gx1 = Math.max(PAD_LR.l, Math.min(xOf(aStartMs), PAD_LR.l + CW));
+      const gx2 = Math.max(PAD_LR.l, Math.min(xOf(aEndMs), PAD_LR.l + CW));
+      const pillCx = sameDay ? gx1 : (gx1 + gx2) / 2;
+      const maxPillW = sameDay ? 56 * ANNO_SCALE : Math.max(36 * ANNO_SCALE, Math.min(72 * ANNO_SCALE, gx2 - gx1));
+      const maxChars = Math.max(1, Math.floor((maxPillW - 8 * ANNO_SCALE) / (3.4 * ANNO_SCALE)));
+      const shortLabel = a.label.length > maxChars ? `${a.label.slice(0, Math.max(1, maxChars - 1))}…` : a.label;
+      const pillW = sameDay
+        ? Math.max(20 * ANNO_SCALE, Math.min(56 * ANNO_SCALE, 8 * ANNO_SCALE + shortLabel.length * 3.4 * ANNO_SCALE))
+        : maxPillW;
+      let row = 0;
+      while (rowRight[row] !== undefined && rowRight[row] + ANNO_COL_GAP > pillCx - pillW / 2) row++;
+      rowRight[row] = pillCx + pillW / 2;
+      return { a, gx1, gx2, sameDay, pillCx, pillW, shortLabel, row };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [annotations, viewStartMs, viewEndMs, CW]);
+
+  const annoRows = annoPlacements.length ? Math.max(...annoPlacements.map((p) => p.row)) + 1 : 1;
+  const ANNO_ROW_H = ANNO_TOP_GAP + annoRows * ANNO_PILL_H + (annoRows - 1) * ANNO_ROW_GAP + ANNO_BOTTOM_MARGIN;
+  const PAD = { ...PAD_LR, t: PAD_T, b: 30 + ANNO_ROW_H };
   const CH = VH - PAD.t - PAD.b;
-  const ANNO_ROW_Y = PAD.t + CH + 4;
+  // Below the x-axis month-label text (which sits at PAD.t+CH+12), not
+  // overlapping it like the pills used to.
+  const ANNO_ROW_Y = PAD.t + CH + 12 + ANNO_TOP_GAP;
 
   const showAnno = (id: string) => {
     clearTimeout(annoHideTimer.current);
@@ -76,7 +123,6 @@ export function Chart({
 
   const maxLbs = Math.max(...points.map((p) => p.lbs)) + 5;
   const minLbs = goalLbs - 8;
-  const xOf = (ms: number) => PAD.l + ((ms - viewStartMs) / (viewEndMs - viewStartMs || 1)) * CW;
   const yOf = (lbs: number) => PAD.t + (1 - (lbs - minLbs) / (maxLbs - minLbs)) * CH;
   const goalY = yOf(goalLbs);
 
@@ -291,23 +337,13 @@ export function Chart({
       ))}
 
       {/* Annotation pills (vacation/sick/etc. date ranges) — ported from V1
-          (index.html:6737-6806). Rendered as a dedicated row below the
-          plotted line (ANNO_ROW_Y, carved out of PAD.b) with a dashed guide
-          line through the full chart height, so the pill marks exactly
-          which date(s) it covers without overlapping the data itself. */}
-      {annotations.map((a) => {
-        const aStartMs = new Date(`${a.startDate}T12:00:00`).getTime();
-        const aEndMs = new Date(`${a.endDate}T12:00:00`).getTime();
-        const sameDay = a.startDate === a.endDate;
-        const gx1 = Math.max(PAD.l, Math.min(xOf(aStartMs), PAD.l + CW));
-        const gx2 = Math.max(PAD.l, Math.min(xOf(aEndMs), PAD.l + CW));
-        const pillCx = sameDay ? gx1 : (gx1 + gx2) / 2;
-        const maxPillW = sameDay ? 56 : Math.max(36, Math.min(72, gx2 - gx1));
-        const maxChars = Math.max(1, Math.floor((maxPillW - 8) / 3.4));
-        const shortLabel = a.label.length > maxChars ? `${a.label.slice(0, Math.max(1, maxChars - 1))}…` : a.label;
-        const pillW = sameDay ? Math.max(20, Math.min(56, 8 + shortLabel.length * 3.4)) : maxPillW;
-        const pillY = ANNO_ROW_Y;
-        const pillH = 9;
+          (index.html:6737-6806), adapted to sit below the x-axis month
+          labels and stack into extra rows (ANNO_ROW_GAP apart) rather than
+          overlap when annotations fall close together. A dashed guide line
+          still runs the full chart height, so the pill marks exactly which
+          date(s) it covers without overlapping the data itself. */}
+      {annoPlacements.map(({ a, gx1, gx2, sameDay, pillCx, pillW, shortLabel, row }) => {
+        const pillY = ANNO_ROW_Y + row * (ANNO_PILL_H + ANNO_ROW_GAP);
         return (
           <g key={a.id}>
             {!sameDay && <rect x={gx1} y={PAD.t} width={gx2 - gx1} height={CH} fill={a.bgColor} opacity={0.1} />}
@@ -319,9 +355,9 @@ export function Chart({
               onMouseLeave={scheduleHideAnno}
               onClick={() => setAnnoTip((t) => (t === a.id ? null : a.id))}
             >
-              <rect x={pillCx - pillW / 2 - 3} y={pillY - 3} width={pillW + 6} height={pillH + 6} fill="transparent" />
-              <rect x={pillCx - pillW / 2} y={pillY} width={pillW} height={pillH} rx={2} fill={a.bgColor} />
-              <text x={pillCx} y={pillY + pillH / 2 + 2.3} textAnchor="middle" fontSize={4.8} fontWeight={700} fill={a.textColor}>
+              <rect x={pillCx - pillW / 2 - 2} y={pillY - 2} width={pillW + 4} height={ANNO_PILL_H + 4} fill="transparent" />
+              <rect x={pillCx - pillW / 2} y={pillY} width={pillW} height={ANNO_PILL_H} rx={1.3} fill={a.bgColor} />
+              <text x={pillCx} y={pillY + ANNO_PILL_H / 2 + ANNO_FONT_SIZE * 0.35} textAnchor="middle" fontSize={ANNO_FONT_SIZE} fontWeight={700} fill={a.textColor}>
                 {shortLabel}
               </text>
             </g>
@@ -329,7 +365,7 @@ export function Chart({
         );
       })}
 
-      {/* + Note button — same row as the annotation pills, left margin. */}
+      {/* + Note button — same row as the first line of annotation pills, left margin. */}
       {isAdmin && onAddAnnotation && (
         <g
           style={{ cursor: 'pointer' }}
@@ -337,10 +373,26 @@ export function Chart({
           onMouseEnter={() => setAddBtnTip(true)}
           onMouseLeave={() => setAddBtnTip(false)}
         >
-          <circle cx={PAD.l / 2} cy={ANNO_ROW_Y + 4.5} r={6} fill="transparent" />
-          <circle cx={PAD.l / 2} cy={ANNO_ROW_Y + 4.5} r={3.5} fill="#f0f6ff" stroke="#4a90d9" strokeWidth={0.5} />
-          <line x1={PAD.l / 2 - 2} y1={ANNO_ROW_Y + 4.5} x2={PAD.l / 2 + 2} y2={ANNO_ROW_Y + 4.5} stroke="#4a90d9" strokeWidth={1.1} strokeLinecap="round" />
-          <line x1={PAD.l / 2} y1={ANNO_ROW_Y + 2.5} x2={PAD.l / 2} y2={ANNO_ROW_Y + 6.5} stroke="#4a90d9" strokeWidth={1.1} strokeLinecap="round" />
+          <circle cx={PAD.l / 2} cy={ANNO_ROW_Y + ANNO_PILL_H / 2} r={4} fill="transparent" />
+          <circle cx={PAD.l / 2} cy={ANNO_ROW_Y + ANNO_PILL_H / 2} r={2.3} fill="#f0f6ff" stroke="#4a90d9" strokeWidth={0.5} />
+          <line
+            x1={PAD.l / 2 - 1.3}
+            y1={ANNO_ROW_Y + ANNO_PILL_H / 2}
+            x2={PAD.l / 2 + 1.3}
+            y2={ANNO_ROW_Y + ANNO_PILL_H / 2}
+            stroke="#4a90d9"
+            strokeWidth={0.8}
+            strokeLinecap="round"
+          />
+          <line
+            x1={PAD.l / 2}
+            y1={ANNO_ROW_Y + ANNO_PILL_H / 2 - 1.3}
+            x2={PAD.l / 2}
+            y2={ANNO_ROW_Y + ANNO_PILL_H / 2 + 1.3}
+            stroke="#4a90d9"
+            strokeWidth={0.8}
+            strokeLinecap="round"
+          />
         </g>
       )}
 
@@ -458,21 +510,19 @@ export function Chart({
           text buttons here instead of V1's emoji + foreignObject trick. */}
       {annoTip &&
         (() => {
-          const a = annotations.find((x) => x.id === annoTip);
-          if (!a) return null;
-          const aStartMs = new Date(`${a.startDate}T12:00:00`).getTime();
-          const aEndMs = new Date(`${a.endDate}T12:00:00`).getTime();
-          const sameDay = a.startDate === a.endDate;
-          const gx1 = Math.max(PAD.l, Math.min(xOf(aStartMs), PAD.l + CW));
-          const gx2 = Math.max(PAD.l, Math.min(xOf(aEndMs), PAD.l + CW));
-          const anchorX = sameDay ? gx1 : (gx1 + gx2) / 2;
-          const dateStr = sameDay ? fmtShort(a.startDate) : `${fmtShort(a.startDate)} – ${fmtShort(a.endDate)}`;
+          const placement = annoPlacements.find((p) => p.a.id === annoTip);
+          if (!placement) return null;
+          const { a, pillCx, row } = placement;
+          const dateStr = a.startDate === a.endDate ? fmtShort(a.startDate) : `${fmtShort(a.startDate)} – ${fmtShort(a.endDate)}`;
           const TW = 110;
           const descLines = a.description ? wrapText(a.description, 32) : [];
           const descLineH = 6.5;
           const TH = 20 + (descLines.length ? descLines.length * descLineH + 3 : 0) + (isAdmin ? 9 : 0);
-          const tx = Math.max(2, Math.min(anchorX - TW / 2, VW - TW - 2));
-          const ty = Math.max(PAD.t, ANNO_ROW_Y - TH - 4);
+          const tx = Math.max(2, Math.min(pillCx - TW / 2, VW - TW - 2));
+          // Above this pill's own row — a pill stacked in row 1+ sits lower
+          // than ANNO_ROW_Y, so anchoring to row 0 for every pill would
+          // leave a gap under the popover for anything past the first row.
+          const ty = Math.max(PAD.t, ANNO_ROW_Y + row * (ANNO_PILL_H + ANNO_ROW_GAP) - TH - 4);
           return (
             <g style={{ pointerEvents: 'auto' }} onMouseEnter={() => showAnno(a.id)} onMouseLeave={scheduleHideAnno}>
               <rect x={tx} y={ty} width={TW} height={TH} rx={5} fill={a.bgColor} />

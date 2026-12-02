@@ -16,7 +16,7 @@ import { SharePage } from './pages/SharePage';
 const queryClient = new QueryClient();
 
 const tabLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-full px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`;
+  `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`;
 
 // Thin shell per the project plan — Gist access lives in hooks (useGistData/
 // useGistWrite), tab/page content lives in pages/, this just wires providers
@@ -43,7 +43,7 @@ function AppShell() {
             </div>
             <AdminLogin />
           </div>
-          <nav className="mt-2 flex gap-2">
+          <nav className="mt-2 flex flex-wrap gap-2">
             <NavLink to="/" end className={tabLinkClass}>
               Weight
             </NavLink>

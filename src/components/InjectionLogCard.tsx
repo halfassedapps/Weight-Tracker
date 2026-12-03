@@ -110,7 +110,7 @@ export function InjectionLogCard() {
               {editingDate === inj.date ? (
                 <div className="px-3.5 py-2.5 flex flex-col gap-2 border-b border-black/[.06] bg-slate-50">
                   <div className="flex gap-2 items-end">
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                       <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Date</div>
                       <input
                         type="date"

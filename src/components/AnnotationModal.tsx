@@ -81,7 +81,7 @@ export function AnnotationModal({ initial, onSave, onDelete, onClose }: Annotati
         </div>
 
         <div className="flex gap-2.5 mb-3.5">
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Start date</div>
             <input
               type="date"
@@ -90,7 +90,7 @@ export function AnnotationModal({ initial, onSave, onDelete, onClose }: Annotati
               className="w-full text-sm px-2.5 py-2 rounded-lg border border-slate-300 bg-slate-50"
             />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">End date</div>
             <input
               type="date"

@@ -7,6 +7,7 @@ import { Card } from './Card';
 import { SurveySlider } from './SurveySlider';
 import { useAuth } from '../hooks/useAuth';
 import { useGistWrite } from '../hooks/useGistWrite';
+import { usePendingSurvey } from '../hooks/usePendingSurvey';
 import { msToLocalDate } from '../lib/domain/csv';
 import type { Injection } from '../lib/gist/types';
 
@@ -35,23 +36,31 @@ function buildInjEntry(date: string, doseMg: number, site: string, nausea: strin
 export function AddInjectionCard() {
   const { isAdmin } = useAuth();
   const gistWrite = useGistWrite();
+  const { pendingSurvey, clearPendingSurvey } = usePendingSurvey();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(() => msToLocalDate(Date.now()));
   const [doseMg, setDoseMg] = useState('');
   const [site, setSite] = useState('');
-  const [nausea, setNausea] = useState('');
-  const [hunger, setHunger] = useState('');
-  const [foodNoise, setFoodNoise] = useState('');
+  const [nauseaInput, setNausea] = useState<string | null>(null);
+  const [hungerInput, setHunger] = useState<string | null>(null);
+  const [foodNoiseInput, setFoodNoise] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   if (!isAdmin) return null;
 
+  // Sliders the user hasn't touched show the survey already answered from the
+  // injection-day banner for this date, if any (V1 index.html:10517).
+  const survey = pendingSurvey?.date === date ? pendingSurvey : null;
+  const nausea = nauseaInput ?? String(survey?.nausea ?? '');
+  const hunger = hungerInput ?? String(survey?.hunger ?? '');
+  const foodNoise = foodNoiseInput ?? String(survey?.foodNoise ?? '');
+
   const reset = () => {
     setDoseMg('');
     setSite('');
-    setNausea('');
-    setHunger('');
-    setFoodNoise('');
+    setNausea(null);
+    setHunger(null);
+    setFoodNoise(null);
     setError('');
   };
 
@@ -67,6 +76,7 @@ export function AddInjectionCard() {
         // merge in this app (weight entries, calorie targets, ...).
         injections: [...current.injections.filter((i) => i.date !== date), entry].sort((a, b) => b.date.localeCompare(a.date)),
       }));
+      if (survey) clearPendingSurvey();
       setOpen(false);
       reset();
     } catch {
@@ -93,7 +103,7 @@ export function AddInjectionCard() {
       {open && (
         <div className="px-3.5 pb-3.5 flex flex-col gap-2.5 border-t border-black/[.06] pt-3">
           <div className="flex gap-2 items-end">
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Date</div>
               <input
                 type="date"

@@ -40,3 +40,20 @@ body {
     opacity: 0;
   }
 }
+
+/* iOS Safari gives date/time inputs a native intrinsic width that ignores the
+   column they sit in, so they spill over the neighboring field. Dropping the
+   native appearance makes them size like any other input; the second rule keeps
+   their height and left alignment once that styling is gone. */
+@layer base {
+  input[type='date'],
+  input[type='time'] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+  }
+  input::-webkit-date-and-time-value {
+    min-height: 1.5em;
+    text-align: left;
+  }
+}

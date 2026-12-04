@@ -218,7 +218,7 @@ export function TdeeChart({ periodDaily, visStartMs, visEndMs, todayMs, calorieT
 
       <div className="flex gap-3 px-3.5 pt-2 text-xs flex-wrap">
         <Stat label="Avg Consumed" value={`${Math.round(avgConsumed).toLocaleString()} cal`} color="#2a78d6" />
-        <Stat label="Avg TDEE" value={`${Math.round(avgTdee).toLocaleString()} cal`} color="#eb6834" />
+        <Stat label="Avg Total Burn" value={`${Math.round(avgTdee).toLocaleString()} cal`} color="#eb6834" />
         <Stat label="Over Target" value={pctOverTarget != null ? `${pctOverTarget}%` : '—'} note="of days" color="#3c3c43" />
       </div>
 

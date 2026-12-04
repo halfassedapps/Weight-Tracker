@@ -641,14 +641,15 @@ export function maintenanceCalorieSuggestion(
   return maintenanceTdeeBreakdown(calories, intervalsCalories, todayMs, windowDays)?.value ?? null;
 }
 
+/** A 2-week gain smaller than this reads as flat, not as trending up. */
+export const TRENDING_UP_LBS = 0.5;
+
 /**
- * Deadband on top of maintenanceCalorieSuggestion's raw average, so the
- * *displayed* measured-TDEE only changes when it has genuinely moved, not
- * every time the 14-day window slides by a day. Insufficient data
- * (rawValue == null) keeps showing whatever was last displayed.
+ * Whether to hold the current calorie target instead of offering the measured
+ * one. The measurement never looks at the scale, so a *lower* target is only
+ * offered once weight is actually trending up. `twoWeekLoss` is positive for
+ * loss. A deliberate divergence from V1, which always offers the measurement.
  */
-export function stickyMeasuredTdee(rawValue: number | null, lastSticky: number | null, threshold = 75): number | null {
-  if (rawValue == null) return lastSticky;
-  if (lastSticky == null || Math.abs(rawValue - lastSticky) >= threshold) return rawValue;
-  return lastSticky;
+export function keepCurrentCalorieTarget(suggested: number | null, current: number | null, twoWeekLoss: number): boolean {
+  return suggested != null && current != null && suggested < current && twoWeekLoss > -TRENDING_UP_LBS;
 }

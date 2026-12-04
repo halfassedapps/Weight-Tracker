@@ -184,7 +184,7 @@ export function CaloriesVsTargetChart({
         />
         <Stat
           label="Predicted Pace"
-          note="from TDEE, noisy"
+          note="from total burn, noisy"
           value={`${predictedLbsPerWeek >= 0 ? '+' : ''}${predictedLbsPerWeek.toFixed(2)} lb/wk`}
           color={predictedLbsPerWeek <= 0 ? '#0ca30c' : '#d03b3b'}
         />
@@ -198,7 +198,7 @@ export function CaloriesVsTargetChart({
 
       <div className="px-3.5 pt-0.5 pb-1 text-[10px] text-slate-400">
         Bars show consumed vs. target — bumped up on workout days by real logged-activity calories (intervals.icu) or, when unavailable, that
-        day's measured Active Energy. TDEE-based pace (above) is a multi-day estimate, not a daily one.
+        day's measured Active Energy. The burn-based pace (above) is a multi-day estimate, not a daily one.
       </div>
       <div className="px-3.5 pt-1.5 pb-3 text-[11px] font-semibold text-slate-600 flex gap-3.5 flex-wrap">
         <ChartLegendSwatch color={NET_TIER_COLOR.good} label="On Plan" thick />

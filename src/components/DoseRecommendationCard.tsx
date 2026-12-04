@@ -25,8 +25,8 @@ import {
   getDoseSchedule,
   getRecommendation,
   maintenanceTdeeBreakdown,
+  keepCurrentCalorieTarget,
   maintenanceDoseGuidance,
-  stickyMeasuredTdee,
 } from '../lib/domain/dosing';
 import { deriveMaintenanceState } from '../lib/domain/maintenance';
 import { GI_NAUSEA_BAD, GI_TOLERANCE_WINDOW_DAYS, targetActiveAt, upsertDatedTarget } from '../lib/domain/tdee';
@@ -39,19 +39,6 @@ const SCHED_DAYS_LNG = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LOSS_PHASE_CAL_STEP = 100;
 
 const LS_DOSE_HOLD_KEY = 'weight-tracker-v2:doseHold';
-// Deliberately V1's own key, not a V2-prefixed one: V1
-// (halfassedapps.github.io/Weight-TrackerV1/) and V2 (.../Weight-Tracker/)
-// share the same localStorage origin (github.io is origin-scoped, not
-// path-scoped), and both apps compute this value with the identical
-// stickyMeasuredTdee formula off the identical Gist data. A one-time
-// migration into a separate V2 key was tried first, but that only helps a
-// browser that had never opened V2 before the migration shipped — once V2
-// had already written its own (unsmoothed, freshly-seeded) value under a
-// V2-only key, the migration became a no-op and the two stayed stuck
-// disagreeing. Reading and writing V1's actual key instead means there is
-// only ever one value, so the two apps can't drift apart again.
-const LS_STICKY_TDEE_KEY = 'weight-tracker-measured-tdee-sticky';
-
 interface DoseHold {
   doseMg: number;
   at: number;
@@ -89,7 +76,6 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
     });
   };
   const [doseHold, setDoseHold] = useState<DoseHold | null>(() => safeGetJSON(LS_DOSE_HOLD_KEY));
-  const [stickyTdee, setStickyTdee] = useState<number | null>(() => safeGetJSON(LS_STICKY_TDEE_KEY));
   const [calEditing, setCalEditing] = useState(false);
   const [calDraft, setCalDraft] = useState('');
   const [calSaving, setCalSaving] = useState(false);
@@ -113,16 +99,6 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
 
   const todayMs = new Date().setHours(0, 0, 0, 0);
   const tdeeBreakdown = gist ? maintenanceTdeeBreakdown(gist.calories, gist.intervalsActivities?.calMap, todayMs) : null;
-  const rawMeasuredTdee = tdeeBreakdown?.value ?? null;
-  useEffect(() => {
-    if (!gist) return;
-    const next = stickyMeasuredTdee(rawMeasuredTdee, stickyTdee);
-    if (next !== stickyTdee) {
-      setStickyTdee(next);
-      safeSetJSON(LS_STICKY_TDEE_KEY, next);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawMeasuredTdee]);
 
   if (isLoading) return <p className="p-6 text-center text-sm text-slate-400">Loading…</p>;
   if (error) return <p className="p-6 text-center text-sm text-red-600">Failed to load: {(error as Error).message}</p>;
@@ -182,7 +158,10 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
 
   const todayStr = msToLocalDate(Date.now());
   const maintCurrentCalTarget = maint.maintenanceMode ? targetActiveAt(gist.calorieTargets, todayStr) : null;
-  const maintSuggestedCalTarget = maint.maintenanceMode ? stickyTdee : null;
+  const maintSuggestedCalTarget = maint.maintenanceMode ? (tdeeBreakdown?.value ?? null) : null;
+
+  const keepCalTarget = keepCurrentCalorieTarget(maintSuggestedCalTarget, maintCurrentCalTarget, recent.twoWeekLoss!);
+  const shownCalTarget = keepCalTarget ? maintCurrentCalTarget : maintSuggestedCalTarget;
 
   const lossCalDirection = g.action === 'increase' ? -1 : g.action === 'monitor' ? 1 : null;
   const lossCurrentCalTarget = targetActiveAt(gist.calorieTargets, todayStr);
@@ -358,11 +337,17 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
 
         {maint.maintenanceMode && (
           <CalorieSuggestionRow
-            label={displayG.action === 'decrease' || displayG.action === 'increase' ? 'Or adjust base calories instead (before exercise)' : 'Base calorie target (before exercise)'}
-            suggested={maintSuggestedCalTarget}
-            info={<MeasuredTdeeInfo breakdown={tdeeBreakdown} shown={maintSuggestedCalTarget} />}
+            label={displayG.action === 'decrease' || displayG.action === 'increase' ? 'Or adjust daily base calories, less exercise credit' : 'Daily base calorie target, less exercise credit'}
+            suggested={shownCalTarget}
+            keepNote={
+              keepCalTarget
+                ? `Your weight is flat or falling, so no cut is suggested. The measured base is ${maintSuggestedCalTarget}.`
+                : undefined
+            }
+            exercise={tdeeBreakdown ? { avg: tdeeBreakdown.avgExercise, totalBurn: tdeeBreakdown.avgBasal + tdeeBreakdown.avgActive } : undefined}
+            info={<MeasuredTdeeInfo breakdown={tdeeBreakdown} />}
             alreadySet={displayG.action !== 'decrease' && displayG.action !== 'increase' && maintCurrentCalTarget != null && maintCurrentCalTarget === maintSuggestedCalTarget}
-            description="Your measured daily burn without workouts. Add workout calories on top."
+            description="Use this as your MyFitnessPal calorie goal. Exercise calories are credited on top of it."
             isAdmin={isAdmin}
             calEditing={calEditing}
             calDraft={calDraft}
@@ -420,6 +405,10 @@ interface CalorieSuggestionRowProps {
   /** extra control beside the label, e.g. an info popup for the suggested number */
   info?: React.ReactNode;
   suggested: number | null;
+  /** set when `suggested` is the current target being held rather than a new one */
+  keepNote?: string;
+  /** average exercise credit and total burn, to put the base number in context */
+  exercise?: { avg: number; totalBurn: number };
   alreadySet: boolean;
   description: string;
   isAdmin: boolean;
@@ -439,6 +428,8 @@ function CalorieSuggestionRow({
   label,
   info,
   suggested,
+  keepNote,
+  exercise,
   alreadySet,
   description,
   isAdmin,
@@ -465,12 +456,23 @@ function CalorieSuggestionRow({
           <div className="text-[9.5px] text-blue-600 opacity-75">cal/day</div>
         </div>
         <div className="flex-1 min-w-0">
-          {alreadySet ? (
+          {keepNote ? (
+            <>
+              <div className="text-[12.5px] font-semibold text-slate-900 leading-snug">Keep your current target.</div>
+              <div className="text-[11px] text-slate-400">{keepNote}</div>
+            </>
+          ) : alreadySet ? (
             <div className="text-[12.5px] font-semibold text-slate-900 leading-snug">Automatically set to this.</div>
           ) : (
             <div className="text-[11px] text-slate-400">{description}</div>
           )}
-          {suggested != null && alreadySet ? (
+          {exercise && suggested != null && (
+            <div className="text-[11px] text-slate-500 mt-1">
+              About {Math.round(suggested + exercise.avg).toLocaleString('en-US')} on an average day with exercise credit. Measured total burn: about{' '}
+              {Math.round(exercise.totalBurn).toLocaleString('en-US')}.
+            </div>
+          )}
+          {keepNote ? null : suggested != null && alreadySet ? (
             <div className="text-[11px] font-semibold text-green-600 mt-1.5">✓ Already set to this</div>
           ) : (
             isAdmin &&

@@ -8,12 +8,12 @@ import {
   getDoseSchedule,
   getRecommendation,
   maintenanceCalorieSuggestion,
+  keepCurrentCalorieTarget,
   maintenanceDoseGuidance,
   nextScheduledMs,
   pkContrib,
   pkTotal,
   recommendedDose,
-  stickyMeasuredTdee,
 } from '../../../../src/lib/domain/dosing';
 import { msToLocalDate } from '../../../../src/lib/domain/csv';
 import type { AppetiteSuppressionSignal, GiToleranceSignal } from '../../../../src/lib/domain/tdee';
@@ -306,21 +306,6 @@ describe('maintenanceCalorieSuggestion', () => {
   });
 });
 
-describe('stickyMeasuredTdee', () => {
-  it('keeps the last sticky value when there is no new data', () => {
-    expect(stickyMeasuredTdee(null, 1800)).toBe(1800);
-  });
-  it('adopts the raw value when there was no prior sticky value', () => {
-    expect(stickyMeasuredTdee(1800, null)).toBe(1800);
-  });
-  it('ignores a small move under the threshold', () => {
-    expect(stickyMeasuredTdee(1850, 1800, 75)).toBe(1800);
-  });
-  it('adopts a move at or past the threshold', () => {
-    expect(stickyMeasuredTdee(1876, 1800, 75)).toBe(1876);
-  });
-});
-
 describe('getRecommendation', () => {
   const rows: LogbookRow[] = [{ date: '2026-01-29', wKg: 80, lbs: 176, movAvg: 176, rate: -1, tenHigh: 178, twoWeekLoss: 2 }];
 
@@ -355,5 +340,19 @@ describe('getRecommendation', () => {
     const result = getRecommendation(rows, ds, [], [], undefined, todayMs, { date: todayStr, nausea: 9 });
     expect(result?.g.action).toBe('stay');
     expect(result?.g.giOverride).toBe(true);
+  });
+});
+
+describe('keepCurrentCalorieTarget', () => {
+  it('holds the current target against a lower suggestion while weight is flat or falling', () => {
+    expect(keepCurrentCalorieTarget(1719, 2192, 0.5)).toBe(true);
+    expect(keepCurrentCalorieTarget(1719, 2192, -0.4)).toBe(true);
+  });
+  it('offers the lower suggestion once weight is trending up', () => {
+    expect(keepCurrentCalorieTarget(1719, 2192, -0.5)).toBe(false);
+  });
+  it('never holds back a higher suggestion, or one with nothing to compare to', () => {
+    expect(keepCurrentCalorieTarget(2300, 2192, 1)).toBe(false);
+    expect(keepCurrentCalorieTarget(1719, null, 1)).toBe(false);
   });
 });

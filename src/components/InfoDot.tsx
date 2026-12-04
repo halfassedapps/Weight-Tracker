@@ -40,7 +40,7 @@ export function InfoDot({ children, align = 'left', fullWidth = false }: InfoDot
         <div
           onClick={() => setOpen(false)}
           className={`absolute z-10 bg-[#1c1c1e] text-white text-[11px] font-normal leading-[1.45] rounded-[10px] px-3 py-2.5 shadow-xl normal-case tracking-normal text-left ${
-            fullWidth ? 'inset-x-0 mt-1' : `top-5 w-[230px] ${align === 'right' ? 'right-0' : 'left-0'}`
+            fullWidth ? 'left-0 w-full max-w-[420px] mt-1' : `top-5 w-[230px] ${align === 'right' ? 'right-0' : 'left-0'}`
           }`}
         >
           {children}

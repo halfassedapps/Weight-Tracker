@@ -7,13 +7,7 @@ import type { TdeeBreakdown } from '../lib/domain/dosing';
 const fmtDay = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const cal = (n: number) => Math.round(n).toLocaleString('en-US');
 
-interface MeasuredTdeeInfoProps {
-  breakdown: TdeeBreakdown | null;
-  /** the number on the card, which can lag `breakdown.value` (see stickyMeasuredTdee) */
-  shown: number | null;
-}
-
-export function MeasuredTdeeInfo({ breakdown, shown }: MeasuredTdeeInfoProps) {
+export function MeasuredTdeeInfo({ breakdown }: { breakdown: TdeeBreakdown | null }) {
   return (
     <InfoDot fullWidth>
       <div className="text-xs font-bold mb-1">Where this number comes from</div>
@@ -32,14 +26,11 @@ export function MeasuredTdeeInfo({ breakdown, shown }: MeasuredTdeeInfoProps) {
             <dd className="text-right">{cal(breakdown.avgActive)}</dd>
             <dt>− Avg exercise</dt>
             <dd className="text-right">{cal(breakdown.avgExercise)}</dd>
-            <dt className="font-bold border-t border-white/25 mt-1 pt-1">Base burn (latest)</dt>
+            <dt className="font-bold border-t border-white/25 mt-1 pt-1">Daily base target</dt>
             <dd className="text-right font-bold border-t border-white/25 mt-1 pt-1">{cal(breakdown.value)} cal/day</dd>
-            <dt className="opacity-75">Total with exercise (TDEE)</dt>
+            <dt className="opacity-75">Total burn, exercise included</dt>
             <dd className="text-right opacity-75">{cal(breakdown.avgBasal + breakdown.avgActive)} cal/day</dd>
           </dl>
-          {shown != null && shown !== breakdown.value && (
-            <div className="mt-1.5 text-[#ffd60a]">The card shows {cal(shown)}: it only updates once the result moves by 75 calories or more.</div>
-          )}
           <table className="mt-2 w-full tabular-nums text-right">
             <thead className="opacity-60">
               <tr>

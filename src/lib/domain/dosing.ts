@@ -591,6 +591,8 @@ export interface TdeeBreakdown {
   avgBasal: number;
   avgActive: number;
   avgExercise: number;
+  /** average logged food calories over the window's days that have any */
+  avgIntake: number | null;
   value: number;
 }
 
@@ -622,12 +624,15 @@ export function maintenanceTdeeBreakdown(
     })
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!days.length) return null;
+  const dates = new Set(days.map((d) => d.date));
+  const intakes = (calories || []).flatMap((d) => (dates.has(d.date) && d.Calories ? [d.Calories] : []));
   const mean = (pick: (d: TdeeDay) => number) => days.reduce((s, d) => s + pick(d), 0) / days.length;
   return {
     days,
     avgBasal: mean((d) => d.basal),
     avgActive: mean((d) => d.active),
     avgExercise: mean((d) => d.exercise),
+    avgIntake: intakes.length ? intakes.reduce((s, v) => s + v, 0) / intakes.length : null,
     value: Math.round(mean((d) => d.base)),
   };
 }
@@ -639,17 +644,4 @@ export function maintenanceCalorieSuggestion(
   windowDays = 14,
 ): number | null {
   return maintenanceTdeeBreakdown(calories, intervalsCalories, todayMs, windowDays)?.value ?? null;
-}
-
-/** A 2-week gain smaller than this reads as flat, not as trending up. */
-export const TRENDING_UP_LBS = 0.5;
-
-/**
- * Whether to hold the current calorie target instead of offering the measured
- * one. The measurement never looks at the scale, so a *lower* target is only
- * offered once weight is actually trending up. `twoWeekLoss` is positive for
- * loss. A deliberate divergence from V1, which always offers the measurement.
- */
-export function keepCurrentCalorieTarget(suggested: number | null, current: number | null, twoWeekLoss: number): boolean {
-  return suggested != null && current != null && suggested < current && twoWeekLoss > -TRENDING_UP_LBS;
 }

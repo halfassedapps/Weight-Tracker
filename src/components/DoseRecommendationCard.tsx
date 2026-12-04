@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { Card } from './Card';
 import { InfoDot } from './InfoDot';
+import { CalorieContext } from './CalorieContext';
 import { MeasuredTdeeInfo } from './MeasuredTdeeInfo';
 import { SyringeDrawUpSection } from './SyringeDrawUpSection';
 import { useAuth } from '../hooks/useAuth';
@@ -25,7 +26,6 @@ import {
   getDoseSchedule,
   getRecommendation,
   maintenanceTdeeBreakdown,
-  keepCurrentCalorieTarget,
   maintenanceDoseGuidance,
 } from '../lib/domain/dosing';
 import { deriveMaintenanceState } from '../lib/domain/maintenance';
@@ -159,9 +159,6 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
   const todayStr = msToLocalDate(Date.now());
   const maintCurrentCalTarget = maint.maintenanceMode ? targetActiveAt(gist.calorieTargets, todayStr) : null;
   const maintSuggestedCalTarget = maint.maintenanceMode ? (tdeeBreakdown?.value ?? null) : null;
-
-  const keepCalTarget = keepCurrentCalorieTarget(maintSuggestedCalTarget, maintCurrentCalTarget, recent.twoWeekLoss!);
-  const shownCalTarget = keepCalTarget ? maintCurrentCalTarget : maintSuggestedCalTarget;
 
   const lossCalDirection = g.action === 'increase' ? -1 : g.action === 'monitor' ? 1 : null;
   const lossCurrentCalTarget = targetActiveAt(gist.calorieTargets, todayStr);
@@ -338,14 +335,9 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
         {maint.maintenanceMode && (
           <CalorieSuggestionRow
             label={displayG.action === 'decrease' || displayG.action === 'increase' ? 'Or adjust daily base calories, less exercise credit' : 'Daily base calorie target, less exercise credit'}
-            suggested={shownCalTarget}
-            keepNote={
-              keepCalTarget
-                ? `Your weight is flat or falling, so no cut is suggested. The measured base is ${maintSuggestedCalTarget}.`
-                : undefined
-            }
-            exercise={tdeeBreakdown ? { avg: tdeeBreakdown.avgExercise, totalBurn: tdeeBreakdown.avgBasal + tdeeBreakdown.avgActive } : undefined}
+            suggested={maintSuggestedCalTarget}
             info={<MeasuredTdeeInfo breakdown={tdeeBreakdown} />}
+            context={tdeeBreakdown ? { savedTarget: maintCurrentCalTarget, avgExercise: tdeeBreakdown.avgExercise, avgIntake: tdeeBreakdown.avgIntake } : undefined}
             alreadySet={displayG.action !== 'decrease' && displayG.action !== 'increase' && maintCurrentCalTarget != null && maintCurrentCalTarget === maintSuggestedCalTarget}
             description="Use this as your MyFitnessPal calorie goal. Exercise calories are credited on top of it."
             isAdmin={isAdmin}
@@ -405,10 +397,8 @@ interface CalorieSuggestionRowProps {
   /** extra control beside the label, e.g. an info popup for the suggested number */
   info?: React.ReactNode;
   suggested: number | null;
-  /** set when `suggested` is the current target being held rather than a new one */
-  keepNote?: string;
-  /** average exercise credit and total burn, to put the base number in context */
-  exercise?: { avg: number; totalBurn: number };
+  /** what the suggestion should be read against */
+  context?: { savedTarget: number | null; avgExercise: number; avgIntake: number | null };
   alreadySet: boolean;
   description: string;
   isAdmin: boolean;
@@ -428,8 +418,7 @@ function CalorieSuggestionRow({
   label,
   info,
   suggested,
-  keepNote,
-  exercise,
+  context,
   alreadySet,
   description,
   isAdmin,
@@ -446,8 +435,8 @@ function CalorieSuggestionRow({
 }: CalorieSuggestionRowProps) {
   return (
     <div className="mt-2.5 pt-2.5" style={{ borderTop: `1px solid ${borderColor}33` }}>
-      <div className="relative text-[10.5px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">
-        {label}
+      <div className="relative flex items-center text-[10.5px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">
+        <span className="min-w-0">{label}</span>
         {info}
       </div>
       <div className="flex items-center gap-3 p-2.5 rounded-[10px] bg-white border border-[rgba(74,144,217,.3)]">
@@ -456,30 +445,20 @@ function CalorieSuggestionRow({
           <div className="text-[9.5px] text-blue-600 opacity-75">cal/day</div>
         </div>
         <div className="flex-1 min-w-0">
-          {keepNote ? (
-            <>
-              <div className="text-[12.5px] font-semibold text-slate-900 leading-snug">Keep your current target.</div>
-              <div className="text-[11px] text-slate-400">{keepNote}</div>
-            </>
-          ) : alreadySet ? (
+          {alreadySet ? (
             <div className="text-[12.5px] font-semibold text-slate-900 leading-snug">Automatically set to this.</div>
           ) : (
             <div className="text-[11px] text-slate-400">{description}</div>
           )}
-          {exercise && suggested != null && (
-            <div className="text-[11px] text-slate-500 mt-1">
-              About {Math.round(suggested + exercise.avg).toLocaleString('en-US')} on an average day with exercise credit. Measured total burn: about{' '}
-              {Math.round(exercise.totalBurn).toLocaleString('en-US')}.
-            </div>
-          )}
-          {keepNote ? null : suggested != null && alreadySet ? (
+          {context && suggested != null && <CalorieContext suggested={suggested} {...context} />}
+          {suggested != null && alreadySet ? (
             <div className="text-[11px] font-semibold text-green-600 mt-1.5">✓ Already set to this</div>
           ) : (
             isAdmin &&
             suggested != null &&
             !calEditing && (
               <button type="button" onClick={onAccept} className="text-[11px] font-semibold text-blue-600 underline mt-1.5 block">
-                Accept — set target to {suggested} →
+                {context?.savedTarget != null ? `Accept — replace ${context.savedTarget} with ${suggested}` : `Accept — set target to ${suggested}`} →
               </button>
             )
           )}

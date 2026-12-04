@@ -8,7 +8,6 @@ import {
   getDoseSchedule,
   getRecommendation,
   maintenanceCalorieSuggestion,
-  keepCurrentCalorieTarget,
   maintenanceDoseGuidance,
   nextScheduledMs,
   pkContrib,
@@ -340,19 +339,5 @@ describe('getRecommendation', () => {
     const result = getRecommendation(rows, ds, [], [], undefined, todayMs, { date: todayStr, nausea: 9 });
     expect(result?.g.action).toBe('stay');
     expect(result?.g.giOverride).toBe(true);
-  });
-});
-
-describe('keepCurrentCalorieTarget', () => {
-  it('holds the current target against a lower suggestion while weight is flat or falling', () => {
-    expect(keepCurrentCalorieTarget(1719, 2192, 0.5)).toBe(true);
-    expect(keepCurrentCalorieTarget(1719, 2192, -0.4)).toBe(true);
-  });
-  it('offers the lower suggestion once weight is trending up', () => {
-    expect(keepCurrentCalorieTarget(1719, 2192, -0.5)).toBe(false);
-  });
-  it('never holds back a higher suggestion, or one with nothing to compare to', () => {
-    expect(keepCurrentCalorieTarget(2300, 2192, 1)).toBe(false);
-    expect(keepCurrentCalorieTarget(1719, null, 1)).toBe(false);
   });
 });

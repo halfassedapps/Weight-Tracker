@@ -25,5 +25,6 @@ it('shows the working behind the maintenance calorie suggestion', () => {
     [800, 'ride', true, 1600],
   ]);
   expect(b.value).toBe(1733);
+  expect(b.avgIntake).toBe(2000);
   expect(maintenanceCalorieSuggestion(calories, rides, todayMs)).toBe(b.value);
 });

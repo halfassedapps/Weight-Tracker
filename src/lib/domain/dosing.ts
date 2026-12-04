@@ -572,30 +572,73 @@ export function maintenanceDoseGuidance(
   };
 }
 
+export interface TdeeDay {
+  date: string;
+  basal: number;
+  active: number;
+  /** exercise calories subtracted, never more than `active` */
+  exercise: number;
+  source: 'ride' | 'workout' | null;
+  /** intervals.icu reported more than the day's Active Energy, so all of it was subtracted */
+  capped: boolean;
+  /** basal + active - exercise */
+  base: number;
+}
+
+export interface TdeeBreakdown {
+  /** oldest first */
+  days: TdeeDay[];
+  avgBasal: number;
+  avgActive: number;
+  avgExercise: number;
+  value: number;
+}
+
 /**
  * The calorie-adjustment half of Maintenance Mode's two co-equal levers — a
  * flat suggested daily calorie target, not a step like dose. Subtracts the
  * day's actual exercise credit from measured TDEE on every day in the
  * window (not just "workout-flagged" days — see V1's comment for why that
- * flag-only filtering undercounts real exercise).
+ * flag-only filtering undercounts real exercise). Returns the per-day
+ * working as well as the result, for the "where this number comes from" popup.
  */
+export function maintenanceTdeeBreakdown(
+  calories: CalorieRow[] | undefined,
+  intervalsCalories: Record<string, number> | undefined,
+  todayMs: number,
+  windowDays = 14,
+): TdeeBreakdown | null {
+  const lastCompleteStr = msToLocalDate(todayMs - 86400000);
+  const cutoff = msToLocalDate(todayMs - (windowDays + 1) * 86400000);
+  const days: TdeeDay[] = (calories || [])
+    .filter((d) => d.date >= cutoff && d.date <= lastCompleteStr && (d.BasalEnergy || d.ActiveEnergy))
+    .map((d) => {
+      const rideCal = intervalsCalories ? intervalsCalories[d.date] : null;
+      const basal = d.BasalEnergy || 0;
+      const active = d.ActiveEnergy || 0;
+      const exercise = Math.min(rideCal != null ? rideCal : d.HasWorkout ? active : 0, active);
+      const source: TdeeDay['source'] = rideCal != null ? 'ride' : d.HasWorkout ? 'workout' : null;
+      return { date: d.date, basal, active, exercise, source, capped: rideCal != null && rideCal > active, base: basal + active - exercise };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!days.length) return null;
+  const mean = (pick: (d: TdeeDay) => number) => days.reduce((s, d) => s + pick(d), 0) / days.length;
+  return {
+    days,
+    avgBasal: mean((d) => d.basal),
+    avgActive: mean((d) => d.active),
+    avgExercise: mean((d) => d.exercise),
+    value: Math.round(mean((d) => d.base)),
+  };
+}
+
 export function maintenanceCalorieSuggestion(
   calories: CalorieRow[] | undefined,
   intervalsCalories: Record<string, number> | undefined,
   todayMs: number,
   windowDays = 14,
 ): number | null {
-  const lastCompleteStr = msToLocalDate(todayMs - 86400000);
-  const cutoff = msToLocalDate(todayMs - (windowDays + 1) * 86400000);
-  const baseDays = (calories || [])
-    .filter((d) => d.date >= cutoff && d.date <= lastCompleteStr && (d.BasalEnergy || d.ActiveEnergy))
-    .map((d) => {
-      const rideCal = intervalsCalories ? intervalsCalories[d.date] : null;
-      const exercise = Math.min(rideCal != null ? rideCal : d.HasWorkout ? d.ActiveEnergy || 0 : 0, d.ActiveEnergy || 0);
-      return (d.BasalEnergy || 0) + (d.ActiveEnergy || 0) - exercise;
-    });
-  if (!baseDays.length) return null;
-  return Math.round(baseDays.reduce((s, v) => s + v, 0) / baseDays.length);
+  return maintenanceTdeeBreakdown(calories, intervalsCalories, todayMs, windowDays)?.value ?? null;
 }
 
 /**

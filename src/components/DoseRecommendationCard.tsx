@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { Card } from './Card';
 import { InfoDot } from './InfoDot';
+import { MeasuredTdeeInfo } from './MeasuredTdeeInfo';
 import { SyringeDrawUpSection } from './SyringeDrawUpSection';
 import { useAuth } from '../hooks/useAuth';
 import { useGistData } from '../hooks/useGistData';
@@ -23,7 +24,7 @@ import {
   daysSinceLastDoseChange,
   getDoseSchedule,
   getRecommendation,
-  maintenanceCalorieSuggestion,
+  maintenanceTdeeBreakdown,
   maintenanceDoseGuidance,
   stickyMeasuredTdee,
 } from '../lib/domain/dosing';
@@ -111,7 +112,8 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
   }, [doseHold]);
 
   const todayMs = new Date().setHours(0, 0, 0, 0);
-  const rawMeasuredTdee = gist ? maintenanceCalorieSuggestion(gist.calories, gist.intervalsActivities?.calMap, todayMs) : null;
+  const tdeeBreakdown = gist ? maintenanceTdeeBreakdown(gist.calories, gist.intervalsActivities?.calMap, todayMs) : null;
+  const rawMeasuredTdee = tdeeBreakdown?.value ?? null;
   useEffect(() => {
     if (!gist) return;
     const next = stickyMeasuredTdee(rawMeasuredTdee, stickyTdee);
@@ -356,10 +358,11 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
 
         {maint.maintenanceMode && (
           <CalorieSuggestionRow
-            label={displayG.action === 'decrease' || displayG.action === 'increase' ? 'Or adjust calories instead' : 'Calorie target'}
+            label={displayG.action === 'decrease' || displayG.action === 'increase' ? 'Or adjust base calories instead (before exercise)' : 'Base calorie target (before exercise)'}
             suggested={maintSuggestedCalTarget}
+            info={<MeasuredTdeeInfo breakdown={tdeeBreakdown} shown={maintSuggestedCalTarget} />}
             alreadySet={displayG.action !== 'decrease' && displayG.action !== 'increase' && maintCurrentCalTarget != null && maintCurrentCalTarget === maintSuggestedCalTarget}
-            description="Your measured TDEE, less exercise — the base number that should hold weight on its own."
+            description="Your measured daily burn without workouts. Add workout calories on top."
             isAdmin={isAdmin}
             calEditing={calEditing}
             calDraft={calDraft}
@@ -414,6 +417,8 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
 
 interface CalorieSuggestionRowProps {
   label: string;
+  /** extra control beside the label, e.g. an info popup for the suggested number */
+  info?: React.ReactNode;
   suggested: number | null;
   alreadySet: boolean;
   description: string;
@@ -432,6 +437,7 @@ interface CalorieSuggestionRowProps {
 
 function CalorieSuggestionRow({
   label,
+  info,
   suggested,
   alreadySet,
   description,
@@ -449,7 +455,10 @@ function CalorieSuggestionRow({
 }: CalorieSuggestionRowProps) {
   return (
     <div className="mt-2.5 pt-2.5" style={{ borderTop: `1px solid ${borderColor}33` }}>
-      <div className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">{label}</div>
+      <div className="relative text-[10.5px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">
+        {label}
+        {info}
+      </div>
       <div className="flex items-center gap-3 p-2.5 rounded-[10px] bg-white border border-[rgba(74,144,217,.3)]">
         <div className="text-center min-w-[60px] shrink-0">
           <div className="text-lg font-extrabold leading-none text-blue-600 tabular-nums">{suggested ?? '—'}</div>

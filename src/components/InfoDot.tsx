@@ -7,9 +7,12 @@ import { useEffect, useRef, useState } from 'react';
 interface InfoDotProps {
   children: React.ReactNode;
   align?: 'left' | 'right';
+  /** Stretch the popover across the nearest `relative` ancestor instead of
+   * hanging a narrow one off the dot — for content too wide to fit beside it. */
+  fullWidth?: boolean;
 }
 
-export function InfoDot({ children, align = 'left' }: InfoDotProps) {
+export function InfoDot({ children, align = 'left', fullWidth = false }: InfoDotProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
 
@@ -23,7 +26,7 @@ export function InfoDot({ children, align = 'left' }: InfoDotProps) {
   }, [open]);
 
   return (
-    <span ref={rootRef} className="relative inline-block ml-1.5">
+    <span ref={rootRef} className={`inline-block ml-1.5 ${fullWidth ? '' : 'relative'}`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -36,8 +39,8 @@ export function InfoDot({ children, align = 'left' }: InfoDotProps) {
       {open && (
         <div
           onClick={() => setOpen(false)}
-          className={`absolute top-5 z-10 w-[230px] bg-[#1c1c1e] text-white text-[11px] font-normal leading-[1.45] rounded-[10px] px-3 py-2.5 shadow-xl normal-case tracking-normal ${
-            align === 'right' ? 'right-0' : 'left-0'
+          className={`absolute z-10 bg-[#1c1c1e] text-white text-[11px] font-normal leading-[1.45] rounded-[10px] px-3 py-2.5 shadow-xl normal-case tracking-normal text-left ${
+            fullWidth ? 'inset-x-0 mt-1' : `top-5 w-[230px] ${align === 'right' ? 'right-0' : 'left-0'}`
           }`}
         >
           {children}

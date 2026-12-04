@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { ChartLegendSwatch } from '../shared/ChartLegendSwatch';
 import { Stat } from '../shared/Stat';
+import { TodayMarker } from '../shared/TodayMarker';
 import { maintToggleLabel, visibleMaintMarkers } from '../../../lib/domain/maintenance';
 import { avg } from '../../../lib/domain/math';
 import { roundedBarPath } from '../../../lib/domain/format';
@@ -22,6 +23,7 @@ interface ProteinChartProps {
   periodDaily: CalorieDayPoint[];
   visStartMs: number;
   visEndMs: number;
+  todayMs: number;
   proteinTargets: DatedTarget[];
   isAdmin: boolean;
   onSaveProteinTarget: (n: number) => Promise<boolean>;
@@ -37,7 +39,7 @@ interface TipState extends Pt {
   maint: 'start' | 'stop' | null;
 }
 
-export function ProteinChart({ periodDaily, visStartMs, visEndMs, proteinTargets, isAdmin, onSaveProteinTarget, maintenanceHistory }: ProteinChartProps) {
+export function ProteinChart({ periodDaily, visStartMs, visEndMs, todayMs, proteinTargets, isAdmin, onSaveProteinTarget, maintenanceHistory }: ProteinChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
   const [editing, setEditing] = useState(false);
   const [draftTarget, setDraftTarget] = useState('');
@@ -114,6 +116,8 @@ export function ProteinChart({ periodDaily, visStartMs, visEndMs, proteinTargets
           return <path key={p.date} d={roundedBarPath(x, barW, yBaseline, yOf(p.Protein || 0), rx)} fill={fill} opacity={0.9} />;
         })}
         <line x1={PAD.l} y1={yBaseline} x2={PAD.l + CW} y2={yBaseline} stroke="rgba(0,0,0,.12)" strokeWidth={0.5} />
+
+        {todayMs >= visStartMs && todayMs < visEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={yBaseline} chartWidth={VW} />}
 
         {maintMarkers.map((m) => (
           <line key={m.ms} x1={xOf(m.ms)} y1={PAD.t} x2={xOf(m.ms)} y2={yBaseline} stroke="#8e8e93" strokeWidth={1.3} strokeDasharray="2,2" opacity={0.7} />

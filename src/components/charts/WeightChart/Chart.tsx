@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type RefObject } from 'react';
 import { lbsAtMs } from '../../../lib/domain/weightSeries';
 import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
+import { TodayMarker } from '../shared/TodayMarker';
 import type { WeightAnnotation } from '../../../lib/gist/types';
 import type { WeightSeries } from './useWeightSeries';
 
@@ -71,6 +72,7 @@ export function Chart({
   const annoHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, viewStartMs, viewEndMs } = series;
   const points = displayPts;
+  const todayMs = new Date().setHours(12, 0, 0, 0);
 
   const PAD_T = hideInjections ? 14 : 32;
   const CW = VW - PAD_LR.l - PAD_LR.r;
@@ -420,6 +422,8 @@ export function Chart({
           </text>
         </g>
       ))}
+
+      {todayMs >= viewStartMs && todayMs <= viewEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={PAD.t + CH} chartWidth={VW} />}
 
       {/* Weight line, colored per active dose */}
       {doseSegments.map((seg, i) => (

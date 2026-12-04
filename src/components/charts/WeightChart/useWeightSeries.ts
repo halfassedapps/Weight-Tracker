@@ -160,7 +160,9 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
     const maxFutureMs = Math.max(todayMs - startMs, 90 * 86400000);
     const projectedEndMs = latestGoalMs.length ? Math.min(Math.max(...latestGoalMs) + 14 * 86400000, todayMs + maxFutureMs) : null;
     const viewStartMs = rawViewStartMs;
-    const viewEndMs = customRange ? rawViewEndMs : Math.max(rawViewEndMs, projectedEndMs ?? 0);
+    // The view reaches today even without an entry for it. Only a custom range
+    // that ended in the past stops at its last reading.
+    const viewEndMs = customRange && customRange.end < todayMs ? rawViewEndMs : Math.max(todayMs, customRange ? 0 : (projectedEndMs ?? 0));
 
     const ds = getDoseSchedule(gist.injections, gist.injSchedule, false);
     const doseCycles = buildWeeklyDoseCycles(gist.injections, ds);

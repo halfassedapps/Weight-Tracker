@@ -2,6 +2,7 @@ import { useMemo, useState, type RefObject } from 'react';
 import { BP_BANDS, BP_DIA_COLOR, BP_SYS_COLOR } from '../../../lib/domain/bloodPressure';
 import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
+import { TodayMarker } from '../shared/TodayMarker';
 import type { BpSeries } from './useBpSeries';
 
 const VW = 360;
@@ -38,6 +39,7 @@ export function Chart({ svgRef, series }: ChartProps) {
   const yMin = Math.min(50, Math.floor((dataMin - 10) / 10) * 10);
 
   const xOf = (ms: number) => PAD.l + ((ms - viewStartMs) / (viewEndMs - viewStartMs || 1)) * CW;
+  const todayMs = new Date().setHours(12, 0, 0, 0);
   const yOf = (mmHg: number) => PAD.t + CH - ((mmHg - yMin) / (yMax - yMin)) * CH;
 
   const yTicks = useMemo(() => {
@@ -118,6 +120,8 @@ export function Chart({ svgRef, series }: ChartProps) {
       {maintMarkers.map((m) => (
         <line key={m.ms} x1={xOf(m.ms)} y1={PAD.t} x2={xOf(m.ms)} y2={PAD.t + CH} stroke="#8e8e93" strokeWidth={1.3} strokeDasharray="2,2" opacity={0.6} />
       ))}
+
+      {todayMs >= viewStartMs && todayMs <= viewEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={PAD.t + CH} chartWidth={VW} />}
 
       <path d={sysPath} fill="none" stroke={BP_SYS_COLOR} strokeWidth={1} />
       <path d={diaPath} fill="none" stroke={BP_DIA_COLOR} strokeWidth={1} />

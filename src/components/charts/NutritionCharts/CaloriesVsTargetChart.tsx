@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { ChartLegendSwatch } from '../shared/ChartLegendSwatch';
 import { Stat } from '../shared/Stat';
+import { TodayMarker } from '../shared/TodayMarker';
 import { maintToggleLabel, visibleMaintMarkers } from '../../../lib/domain/maintenance';
 import { avg } from '../../../lib/domain/math';
 import { roundedBarPath } from '../../../lib/domain/format';
@@ -113,6 +114,8 @@ export function CaloriesVsTargetChart({
         })}
 
         <line x1={PAD.l} y1={yZero} x2={PAD.l + CW} y2={yZero} stroke="rgba(0,0,0,.2)" strokeWidth={0.7} />
+
+        {todayMs >= visStartMs && todayMs < visEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={PAD.t + CH} chartWidth={VW} />}
 
         {maintMarkers.map((m) => (
           <line key={m.ms} x1={xOf(m.ms)} y1={PAD.t} x2={xOf(m.ms)} y2={PAD.t + CH} stroke="#8e8e93" strokeWidth={1.3} strokeDasharray="2,2" opacity={0.7} />

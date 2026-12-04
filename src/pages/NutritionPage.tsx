@@ -60,6 +60,7 @@ export function NutritionPage() {
               periodDaily={win.periodDaily}
               visStartMs={win.visStartMs}
               visEndMs={win.visEndMs}
+              todayMs={win.todayMs}
               calorieTargets={gist.calorieTargets}
               isAdmin={isAdmin}
               onSaveCalorieTarget={saveCalorieTarget}
@@ -85,6 +86,7 @@ export function NutritionPage() {
               periodDaily={win.periodDaily}
               visStartMs={win.visStartMs}
               visEndMs={win.visEndMs}
+              todayMs={win.todayMs}
               proteinTargets={gist.proteinTargets}
               isAdmin={isAdmin}
               onSaveProteinTarget={saveProteinTarget}

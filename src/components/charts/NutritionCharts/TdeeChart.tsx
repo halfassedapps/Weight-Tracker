@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { ChartLegendSwatch } from '../shared/ChartLegendSwatch';
 import { Stat } from '../shared/Stat';
+import { TodayMarker } from '../shared/TodayMarker';
 import { maintToggleLabel, visibleMaintMarkers } from '../../../lib/domain/maintenance';
 import { avg } from '../../../lib/domain/math';
 import { roundedBarPath } from '../../../lib/domain/format';
@@ -25,6 +26,7 @@ interface TdeeChartProps {
   periodDaily: CalorieDayPoint[];
   visStartMs: number;
   visEndMs: number;
+  todayMs: number;
   calorieTargets: { date: string; target: number }[];
   isAdmin: boolean;
   onSaveCalorieTarget: (n: number) => Promise<boolean>;
@@ -37,7 +39,7 @@ interface TipState extends CalorieDayPoint {
   maint: 'start' | 'stop' | null;
 }
 
-export function TdeeChart({ periodDaily, visStartMs, visEndMs, calorieTargets, isAdmin, onSaveCalorieTarget, maintenanceHistory }: TdeeChartProps) {
+export function TdeeChart({ periodDaily, visStartMs, visEndMs, todayMs, calorieTargets, isAdmin, onSaveCalorieTarget, maintenanceHistory }: TdeeChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
   const [editing, setEditing] = useState(false);
   const [draftTarget, setDraftTarget] = useState('');
@@ -150,6 +152,8 @@ export function TdeeChart({ periodDaily, visStartMs, visEndMs, calorieTargets, i
         })}
 
         <line x1={PAD.l} y1={yBaseline} x2={PAD.l + CW} y2={yBaseline} stroke="rgba(0,0,0,.12)" strokeWidth={0.5} />
+
+        {todayMs >= visStartMs && todayMs < visEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={yBaseline} chartWidth={VW} />}
 
         {maintMarkers.map((m) => (
           <line key={m.ms} x1={xOf(m.ms)} y1={PAD.t} x2={xOf(m.ms)} y2={yBaseline} stroke="#8e8e93" strokeWidth={1.3} strokeDasharray="2,2" opacity={0.7} />

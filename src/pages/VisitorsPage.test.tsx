@@ -49,7 +49,7 @@ it('asks the admin for a token, then lists countries and referrers', async () =>
     }),
   );
   renderPage(true);
-  await waitFor(() => expect(screen.getByText('Canada')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('Canada')).toBeTruthy(), { timeout: 5000 });
   expect(screen.getByText('Direct / none')).toBeTruthy();
   expect(screen.getByText('/share')).toBeTruthy();
 });

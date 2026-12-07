@@ -19,7 +19,7 @@ it('reads the four stats with the token, over an hour-rounded window, and maps t
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  const stats = await fetchVisitorStats('tok', 7, NOW);
+  const stats = await fetchVisitorStats('tok', 7, NOW, 0);
 
   expect(stats).toEqual({
     total: 42,
@@ -37,10 +37,10 @@ it('reads the four stats with the token, over an hour-rounded window, and maps t
 
 it('reports a rejected token distinctly', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'email not verified' }), { status: 403 })));
-  await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 403, message: 'GoatCounter rejected that token (403): email not verified' });
+  await expect(fetchVisitorStats('bad', 30, NOW, 0)).rejects.toMatchObject({ status: 403, message: 'GoatCounter rejected that token (403): email not verified' });
   vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>nope</html>', { status: 401 })));
-  await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 401, message: 'GoatCounter rejected that token (401).' });
-  await expect(fetchVisitorStats('bad', 30)).rejects.toBeInstanceOf(GoatCounterError);
+  await expect(fetchVisitorStats('bad', 30, NOW, 0)).rejects.toMatchObject({ status: 401, message: 'GoatCounter rejected that token (401).' });
+  await expect(fetchVisitorStats('bad', 30, NOW, 0)).rejects.toBeInstanceOf(GoatCounterError);
 });
 
 it('waits out a rate-limit reply and retries instead of failing', async () => {
@@ -54,6 +54,25 @@ it('waits out a rate-limit reply and retries instead of failing', async () => {
         : new Response(JSON.stringify({ total: 1, stats: [], hits: [] }));
     }),
   );
-  await expect(fetchVisitorStats('tok', 7)).resolves.toMatchObject({ total: 1 });
+  await expect(fetchVisitorStats('tok', 7, NOW, 0)).resolves.toMatchObject({ total: 1 });
   expect(calls).toBe(5); // 4 requests plus the one retry
+});
+
+it('retries a network-level failure (e.g. a rate-limited pre-check) and explains a persistent one', async () => {
+  let calls = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      if (++calls === 1) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ total: 1, stats: [], hits: [] }));
+    }),
+  );
+  await expect(fetchVisitorStats('tok', 7, NOW, 0)).resolves.toMatchObject({ total: 1 });
+
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+  const result = expect(fetchVisitorStats('tok', 7, NOW, 0)).rejects.toThrow(/ad or content blocker/);
+  await vi.runAllTimersAsync();
+  await result;
+  vi.useRealTimers();
 });

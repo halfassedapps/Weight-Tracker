@@ -36,7 +36,9 @@ it('reads the four stats with the token, over an hour-rounded window, and maps t
 });
 
 it('reports a rejected token distinctly', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
-  await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 401, message: 'GoatCounter rejected that token.' });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'email not verified' }), { status: 403 })));
+  await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 403, message: 'GoatCounter rejected that token (403): email not verified' });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>nope</html>', { status: 401 })));
+  await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 401, message: 'GoatCounter rejected that token (401).' });
   await expect(fetchVisitorStats('bad', 30)).rejects.toBeInstanceOf(GoatCounterError);
 });

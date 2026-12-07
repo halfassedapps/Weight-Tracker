@@ -33,10 +33,14 @@ async function get<T>(token: string, path: string, params: Record<string, string
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
   });
   if (!res.ok) {
-    throw new GoatCounterError(
-      res.status === 401 || res.status === 403 ? 'GoatCounter rejected that token.' : `GoatCounter returned ${res.status}.`,
-      res.status,
-    );
+    // GoatCounter explains a refusal in the body (e.g. unverified email, token
+    // not allowed on this site), which is what actually tells the owner what to fix.
+    const detail = await res
+      .json()
+      .then((b: { error?: string; errors?: Record<string, string[]> }) => b.error ?? Object.values(b.errors ?? {}).flat().join(' '))
+      .catch(() => '');
+    const what = res.status === 401 || res.status === 403 ? 'GoatCounter rejected that token' : 'GoatCounter returned an error';
+    throw new GoatCounterError(`${what} (${res.status})${detail ? `: ${detail}` : '.'}`, res.status);
   }
   return (await res.json()) as T;
 }

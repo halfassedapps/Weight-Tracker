@@ -1,0 +1,42 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { GoatCounterError, fetchVisitorStats } from '../../../../src/lib/goatcounter/stats';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const NOW = Date.UTC(2026, 11, 7, 14, 30);
+
+it('reads the four stats with the token, over an hour-rounded window, and maps them to rows', async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    const path = new URL(url).pathname;
+    const body = path.endsWith('/stats/total')
+      ? { total: 42 }
+      : path.endsWith('/stats/locations')
+        ? { stats: [{ id: 'US', name: 'United States', count: 30 }] }
+        : path.endsWith('/stats/toprefs')
+          ? { stats: [{ id: '', name: '', count: 12 }] }
+          : { hits: [{ path_id: 1, path: '/bp', title: '', count: 9 }] };
+    return new Response(JSON.stringify(body));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const stats = await fetchVisitorStats('tok', 7, NOW);
+
+  expect(stats).toEqual({
+    total: 42,
+    countries: [{ name: 'United States', count: 30 }],
+    referrers: [{ name: '', count: 12 }],
+    pages: [{ name: '/bp', count: 9 }],
+  });
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  const q = new URL(url).searchParams;
+  expect(url).toContain('https://halfassedapps.goatcounter.com/api/v0/stats/total');
+  expect(q.get('start')).toBe('2026-11-30T14:00:00Z');
+  expect(q.get('end')).toBe('2026-12-07T15:00:00Z');
+  expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+});
+
+it('reports a rejected token distinctly', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+  await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 401, message: 'GoatCounter rejected that token.' });
+  await expect(fetchVisitorStats('bad', 30)).rejects.toBeInstanceOf(GoatCounterError);
+});

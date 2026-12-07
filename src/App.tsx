@@ -4,6 +4,7 @@ import { AdminLogin } from './components/AdminLogin';
 import { InjectionDayBanner } from './components/InjectionDayBanner';
 import { Footer } from './components/layout/Footer';
 import { useAuth } from './hooks/useAuth';
+import { usePageviewTracking } from './hooks/usePageviewTracking';
 import { WeightPage } from './pages/WeightPage';
 import { BpPage } from './pages/BpPage';
 import { TirzepatidePage } from './pages/TirzepatidePage';
@@ -12,6 +13,7 @@ import { NutritionPage } from './pages/NutritionPage';
 import { ActivityPage } from './pages/ActivityPage';
 import { VideosPage } from './pages/VideosPage';
 import { SharePage } from './pages/SharePage';
+import { VisitorsPage } from './pages/VisitorsPage';
 
 const queryClient = new QueryClient();
 
@@ -27,6 +29,7 @@ function AppShell() {
   const { pathname } = useLocation();
   const { isAdmin } = useAuth();
   const isShare = pathname.startsWith('/share');
+  usePageviewTracking();
 
   return (
     <>
@@ -36,9 +39,14 @@ function AppShell() {
             <div>
               <h1 className="text-lg font-semibold text-slate-900">Weight Tracker</h1>
               {isAdmin && (
-                <Link to="/share" target="_blank" rel="noopener" className="text-xs font-semibold text-blue-600">
-                  Share progress →
-                </Link>
+                <div className="flex gap-3">
+                  <Link to="/share" target="_blank" rel="noopener" className="text-xs font-semibold text-blue-600">
+                    Share progress →
+                  </Link>
+                  <Link to="/visitors" className="text-xs font-semibold text-blue-600">
+                    Visitors →
+                  </Link>
+                </div>
               )}
             </div>
             <AdminLogin />
@@ -82,6 +90,7 @@ function AppShell() {
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/videos" element={<VideosPage />} />
         <Route path="/share" element={<SharePage />} />
+        <Route path="/visitors" element={<VisitorsPage />} />
       </Routes>
       {!isShare && <Footer />}
     </>

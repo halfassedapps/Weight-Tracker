@@ -13,6 +13,7 @@
 // anyone else.
 import { Link } from 'react-router-dom';
 import { WeightChart } from '../components/charts/WeightChart';
+import { VisitNote } from '../components/layout/Footer';
 import { useAuth } from '../hooks/useAuth';
 
 export function SharePage() {
@@ -30,6 +31,9 @@ export function SharePage() {
           )}
         </div>
         <WeightChart forceViewOnly />
+        <div className="px-1 pt-3 text-center text-[11px] text-slate-400">
+          <VisitNote />
+        </div>
       </div>
     </div>
   );

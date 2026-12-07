@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readGistAuthenticated } from '../lib/gist/client';
 import { safeRemoveItem, safeSetItem } from '../lib/storage';
 
-const LS_GIST_PAT_KEY = 'weight-tracker-gist-pat';
+export const LS_GIST_PAT_KEY = 'weight-tracker-gist-pat';
 const PAT_QUERY_KEY = ['auth', 'pat'] as const;
 
 export type LoginStatus = 'idle' | 'verifying' | 'error';

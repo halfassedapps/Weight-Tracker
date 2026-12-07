@@ -42,3 +42,18 @@ it('reports a rejected token distinctly', async () => {
   await expect(fetchVisitorStats('bad', 30)).rejects.toMatchObject({ status: 401, message: 'GoatCounter rejected that token (401).' });
   await expect(fetchVisitorStats('bad', 30)).rejects.toBeInstanceOf(GoatCounterError);
 });
+
+it('waits out a rate-limit reply and retries instead of failing', async () => {
+  let calls = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      calls++;
+      return calls === 2
+        ? new Response('rate limited exceeded; try again in 5.5ms', { status: 429 })
+        : new Response(JSON.stringify({ total: 1, stats: [], hits: [] }));
+    }),
+  );
+  await expect(fetchVisitorStats('tok', 7)).resolves.toMatchObject({ total: 1 });
+  expect(calls).toBe(5); // 4 requests plus the one retry
+});

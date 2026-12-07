@@ -28,10 +28,26 @@ function hourIso(ms: number) {
   return new Date(Math.floor(ms / 3600000) * 3600000).toISOString().replace(/\.\d+Z$/, 'Z');
 }
 
+const MAX_ATTEMPTS = 5;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function get<T>(token: string, path: string, params: Record<string, string>): Promise<T> {
-  const res = await fetch(`${GOATCOUNTER_URL}/api/v0/${path}?${new URLSearchParams(params)}`, {
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-  });
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${GOATCOUNTER_URL}/api/v0/${path}?${new URLSearchParams(params)}`, {
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    });
+    // Four calls in a row exceed GoatCounter's per-second limit. It says how
+    // long to wait ("try again in 428.5ms"), so wait that long and retry.
+    if (res.status === 429 && attempt < MAX_ATTEMPTS) {
+      const body = await res.text();
+      await sleep(Math.min(Number(/in ([\d.]+)ms/.exec(body)?.[1] ?? 1000), 3000) + 50);
+      continue;
+    }
+    return parse<T>(res);
+  }
+}
+
+async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     // GoatCounter explains a refusal in the body (e.g. unverified email, token
     // not allowed on this site), which is what actually tells the owner what to fix.

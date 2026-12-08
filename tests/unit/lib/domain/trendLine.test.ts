@@ -75,6 +75,14 @@ describe('buildTrendLines', () => {
     expect(lines[0].goalMs).toBeCloseTo(startMs + 50 * 86400000, -2);
   });
 
+  it('keeps the current line running to today once its goal date has passed', () => {
+    // fit reaches 150 at day 50, but today is day 60
+    const [line] = buildTrendLines(['current'], fit, startMs, todayMs, 150);
+    expect(line.goalMs).toBeCloseTo(startMs + 50 * 86400000, -2);
+    expect(line.points[1].ms).toBe(todayMs);
+    expect(line.points[1].lbs).toBeCloseTo(140, 5);
+  });
+
   it('fans a hypothetical rate line from today toward goal', () => {
     const lines = buildTrendLines(['r2'], fit, startMs, todayMs, 100);
     expect(lines).toHaveLength(1);

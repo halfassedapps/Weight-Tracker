@@ -116,7 +116,8 @@ export interface TrendLineSeries {
 
 /** Builds the checked trend lines' drawable segments: the "current"
  * regression line runs from the lifetime start to its projected goal date
- * (or a 180-day fallback horizon if the trend isn't heading toward goal);
+ * (or a 180-day fallback horizon if the trend isn't heading toward goal), and
+ * never shorter than today even once that goal date has passed;
  * each hypothetical rate line fans from today's regression-fitted value
  * toward goal at that fixed weekly rate (or its own 180-day fallback). The
  * caller is expected to extend the chart's visible x-domain to cover
@@ -130,7 +131,9 @@ export function buildTrendLines(checkedIds: string[], fit: LinearFit, startMs: n
   if (checkedIds.includes('current')) {
     const goalDays = fit.slope < 0 ? (goalLbs - fit.intercept) / fit.slope : null;
     const goalMs = goalDays != null ? startMs + goalDays * 86400000 : null;
-    const endMs = goalMs ?? Math.max(fallbackMs, todayMs + 14 * 86400000);
+    // A goal date already in the past (the goal was reached) must not cut the
+    // line short before today — it would stop where the maintenance band starts.
+    const endMs = goalMs != null ? Math.max(goalMs, todayMs) : Math.max(fallbackMs, todayMs + 14 * 86400000);
     lines.push({
       id: 'current',
       label: 'Current',

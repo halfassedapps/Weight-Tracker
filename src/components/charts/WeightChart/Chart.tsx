@@ -455,19 +455,16 @@ export function Chart({
       {/* Trend lines — the regression fit ("current") and any checked
           hypothetical fixed-rate projections, each a dashed line from its
           own anchor to its own projected goal date (or fallback horizon). */}
-      {trendLines.map((t) => (
-        <line
-          key={t.id}
-          x1={xOf(t.points[0].ms)}
-          y1={yOf(t.points[0].lbs)}
-          x2={xOf(t.points[1].ms)}
-          y2={yOf(t.points[1].lbs)}
-          stroke={t.color}
-          strokeWidth={1}
-          strokeDasharray="3,2"
-          opacity={0.7}
-        />
-      ))}
+      {trendLines.map((t) => {
+        const line = { x1: xOf(t.points[0].ms), y1: yOf(t.points[0].lbs), x2: xOf(t.points[1].ms), y2: yOf(t.points[1].lbs) };
+        return (
+          <g key={t.id}>
+            {/* White halo so the line stays legible over the maintenance band. */}
+            <line {...line} stroke="#fff" strokeWidth={2.6} strokeOpacity={0.85} />
+            <line {...line} stroke={t.color} strokeWidth={1.25} strokeDasharray="3,2" />
+          </g>
+        );
+      })}
 
       {/* Hover tooltip — suppressed while an annotation popover is open, same as V1 */}
       {tip &&

@@ -14,13 +14,16 @@
 export interface ChartShareButtonProps {
   onShare: () => void;
   onDownload: () => void;
+  onCopy: () => void;
   isSharing: boolean;
   isDownloading: boolean;
+  isCopying: boolean;
 }
 
+const canCopyImage = typeof ClipboardItem !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.clipboard?.write;
 const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
 
-export function ChartShareButton({ onShare, onDownload, isSharing, isDownloading }: ChartShareButtonProps) {
+export function ChartShareButton({ onShare, onDownload, onCopy, isSharing, isDownloading, isCopying }: ChartShareButtonProps) {
   return (
     <div className="flex items-center justify-center gap-2 pb-3">
       <button
@@ -31,6 +34,16 @@ export function ChartShareButton({ onShare, onDownload, isSharing, isDownloading
       >
         {isDownloading ? 'Downloading…' : 'Download'}
       </button>
+      {canCopyImage && (
+        <button
+          type="button"
+          onClick={onCopy}
+          disabled={isCopying}
+          className="inline-flex items-center leading-none rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-600 disabled:opacity-60"
+        >
+          {isCopying ? 'Copying…' : 'Copy'}
+        </button>
+      )}
       {canShareFiles && (
         <button
           type="button"

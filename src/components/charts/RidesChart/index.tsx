@@ -40,7 +40,7 @@ export function RidesChart() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const series = useRidesSeries(gist, range);
   const svgRef = useRef<SVGSVGElement>(null);
-  const { shareChart, downloadChart, isSharing, isDownloading } = useChartPngExport(svgRef, {
+  const { shareChart, downloadChart, copyChart, isSharing, isDownloading, isCopying } = useChartPngExport(svgRef, {
     title: 'My Rides',
     subtitleLines: [`${fmtDur(series.totalDurSecs)} · ${series.totalDistMi.toFixed(1)} mi · ${Math.round(series.totalCal).toLocaleString()} cal`],
     filename: 'rides.png',
@@ -113,7 +113,7 @@ export function RidesChart() {
           );
         })()}
 
-      <ChartShareButton onShare={shareChart} onDownload={downloadChart} isSharing={isSharing} isDownloading={isDownloading} />
+      <ChartShareButton onShare={shareChart} onDownload={downloadChart} onCopy={copyChart} isSharing={isSharing} isDownloading={isDownloading} isCopying={isCopying} />
     </Card>
   );
 }

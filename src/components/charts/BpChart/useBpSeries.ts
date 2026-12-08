@@ -32,7 +32,7 @@ export function useBpSeries(gist: GistPayload | undefined, range: UseRangePicker
     const viewStartMs = points[0].ms;
     // Reaches today even without a reading for it, unless a custom range ended
     // in the past.
-    const viewEndMs = customRange && customRange.end < todayMs ? Math.min(todayMs, points[points.length - 1].ms) : todayMs;
+    const viewEndMs = customRange ? (customRange.end < todayMs ? Math.min(todayMs, points[points.length - 1].ms) : Math.max(todayMs, customRange.end)) : todayMs;
     const maintMarkers = visibleMaintMarkers(gist.maintenanceHistory, viewStartMs, viewEndMs);
 
     // Note-only days (no systolic/diastolic) don't count toward the period average.

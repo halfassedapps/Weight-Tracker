@@ -38,6 +38,7 @@ const HEADER_H = 54;
 export function useChartPngExport(svgRef: RefObject<SVGSVGElement | null>, opts: ChartPngExportOptions) {
   const [isSharing, setIsSharing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
   const { title, subtitleLines = [], filename, width, height, scale = 3, table } = opts;
 
   const rasterizeSvg = async (svg: SVGSVGElement): Promise<HTMLImageElement> => {
@@ -114,7 +115,9 @@ export function useChartPngExport(svgRef: RefObject<SVGSVGElement | null>, opts:
       const file = new File([blob], filename, { type: 'image/png' });
 
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title, text: subtitleLines.join(' · ') });
+        // Files only: with a title/text too, iOS "Copy" pastes the image, the
+        // caption and the image again. The stats are already drawn into the PNG.
+        await navigator.share({ files: [file] });
       } else {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -134,5 +137,20 @@ export function useChartPngExport(svgRef: RefObject<SVGSVGElement | null>, opts:
     }
   };
 
-  return { shareChart, downloadChart, isSharing, isDownloading };
+  // Straight to the clipboard as one PNG — the share sheet's own "Copy" can
+  // paste the image, a caption and the image again. The blob is handed over as
+  // a promise because Safari only allows clipboard writes inside the click.
+  const copyChart = async () => {
+    if (isCopying) return;
+    setIsCopying(true);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderBlob() })]);
+    } catch (err) {
+      console.warn('[useChartPngExport] copy failed:', err);
+    } finally {
+      setIsCopying(false);
+    }
+  };
+
+  return { shareChart, downloadChart, copyChart, isSharing, isDownloading, isCopying };
 }

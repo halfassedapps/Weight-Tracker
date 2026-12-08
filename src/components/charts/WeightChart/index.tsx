@@ -84,7 +84,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
   const [driftDraft, setDriftDraft] = useState('');
   const [editingHeight, setEditingHeight] = useState(false);
   const [heightDraft, setHeightDraft] = useState('');
-  const { shareChart, downloadChart, isSharing, isDownloading } = useChartPngExport(svgRef, {
+  const { shareChart, downloadChart, copyChart, isSharing, isDownloading, isCopying } = useChartPngExport(svgRef, {
     title: 'My Weight Trend',
     subtitleLines: series.stats
       ? [
@@ -436,7 +436,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
       </div>
 
       <div className="flex items-start justify-center gap-2">
-        <ChartShareButton onShare={shareChart} onDownload={downloadChart} isSharing={isSharing} isDownloading={isDownloading} />
+        <ChartShareButton onShare={shareChart} onDownload={downloadChart} onCopy={copyChart} isSharing={isSharing} isDownloading={isDownloading} isCopying={isCopying} />
         {/* Matches ChartShareButton's own wrapper (flex justify-center pb-3)
             exactly, rather than relying on the row's cross-axis centering to
             line the two buttons up — ChartShareButton's wrapper carries a

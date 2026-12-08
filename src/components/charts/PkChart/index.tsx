@@ -41,7 +41,7 @@ export function PkChart() {
     safeSetItem(SPLIT_MANUAL_KEY, String(next));
   };
 
-  const { shareChart, downloadChart, isSharing, isDownloading } = useChartPngExport(svgRef, {
+  const { shareChart, downloadChart, copyChart, isSharing, isDownloading, isCopying } = useChartPngExport(svgRef, {
     title: 'Tirzepatide · Drug on Board',
     subtitleLines: series
       ? [
@@ -97,7 +97,7 @@ export function PkChart() {
         </div>
       )}
 
-      <ChartShareButton onShare={shareChart} onDownload={downloadChart} isSharing={isSharing} isDownloading={isDownloading} />
+      <ChartShareButton onShare={shareChart} onDownload={downloadChart} onCopy={copyChart} isSharing={isSharing} isDownloading={isDownloading} isCopying={isCopying} />
     </Card>
   );
 }

@@ -31,3 +31,10 @@ it('leaves a custom range that ended in the past at its last reading', () => {
   expect(renderHook(() => useWeightSeries(gist, past, controls)).result.current.viewEndMs).toBe(noon(daysAgo(5)));
   expect(renderHook(() => useBpSeries(gist, past)).result.current.viewEndMs).toBe(noon(daysAgo(5)));
 });
+
+it('runs a custom range that ends in the future out to that date', () => {
+  const future = range(CUSTOM_RANGE_DAYS, daysAgo(12), msToLocalDate(todayMs + 9 * DAY));
+  const end = new Date(`${msToLocalDate(todayMs + 9 * DAY)}T23:59:59`).getTime();
+  expect(renderHook(() => useWeightSeries(gist, future, controls)).result.current.viewEndMs).toBe(end);
+  expect(renderHook(() => useBpSeries(gist, future)).result.current.viewEndMs).toBe(end);
+});

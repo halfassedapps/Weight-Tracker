@@ -13,6 +13,7 @@ import { useChartPngExport } from '../../../hooks/useChartPngExport';
 import { useViewMode } from '../../../hooks/useViewMode';
 import { Chart } from './Chart';
 import { Table } from './Table';
+import { ridesTableImage } from './tableImage';
 import { useRidesSeries } from './useRidesSeries';
 import type { RideActivity } from '../../../lib/gist/types';
 
@@ -45,6 +46,7 @@ export function RidesChart() {
     filename: 'rides.png',
     width: 360,
     height: 140,
+    table: mode === 'table' ? ridesTableImage(series.points) : undefined,
   });
 
   if (isLoading) return <p className="p-6 text-center text-sm text-slate-400">Loading…</p>;

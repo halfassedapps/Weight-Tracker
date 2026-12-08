@@ -12,6 +12,7 @@ import { useViewMode } from '../../../hooks/useViewMode';
 import { BP_DIA_COLOR, BP_SYS_COLOR } from '../../../lib/domain/bloodPressure';
 import { Chart } from './Chart';
 import { Table } from './Table';
+import { bpTableImage } from './tableImage';
 import { useBpSeries } from './useBpSeries';
 
 export function BpChart() {
@@ -28,6 +29,7 @@ export function BpChart() {
     filename: 'blood-pressure.png',
     width: 360,
     height: 180,
+    table: mode === 'table' ? bpTableImage(series) : undefined,
   });
 
   if (isLoading) return <p className="p-6 text-center text-sm text-slate-400">Loading…</p>;

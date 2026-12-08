@@ -11,15 +11,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useGistWrite } from '../../../hooks/useGistWrite';
 import type { MaintenanceHistoryEntry } from '../../../lib/gist/types';
 import type { BpSeries } from './useBpSeries';
-
-function fmtDateParts(dateStr: string) {
-  const d = new Date(`${dateStr}T12:00:00`);
-  return { wd: d.toLocaleDateString('en-US', { weekday: 'short' }), md: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) };
-}
-
-function fmtTime(ms: number) {
-  return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-}
+import { bpFlatRows, fmtDateParts, fmtTime } from './tableImage';
 
 function PencilIcon() {
   return (
@@ -36,9 +28,7 @@ export function Table({ series, maintenanceHistory }: { series: BpSeries; mainte
   const [editingMs, setEditingMs] = useState<number | null>(null);
   const [draftNote, setDraftNote] = useState('');
 
-  const flatRows = [...series.points]
-    .flatMap((day) => day.readings.map((r) => ({ date: day.date, ms: r.ms, systolic: r.systolic, diastolic: r.diastolic, note: r.note })))
-    .sort((a, b) => b.ms - a.ms);
+  const flatRows = bpFlatRows(series);
 
   if (!flatRows.length) {
     return <p className="p-6 text-center text-sm text-slate-400">No readings in this range.</p>;

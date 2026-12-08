@@ -2,8 +2,8 @@
 // only — V2 doesn't have V1's separate "Show as Daily/Weekly/Monthly"
 // aggregation toggle, so this always shows the real per-day rows (with
 // their real 7-day rolling average), same as V1's 'daily' branch.
-import { computeLogbook } from '../../../lib/domain/weightSeries';
 import type { WeightEntry } from '../../../lib/gist/types';
+import { fmtDateParts, weightRows } from './tableImage';
 
 interface TableProps {
   entries: WeightEntry[];
@@ -14,15 +14,8 @@ interface TableProps {
   hideInjections?: boolean;
 }
 
-function fmtDateParts(dateStr: string) {
-  const d = new Date(`${dateStr}T12:00:00`);
-  return { wd: d.toLocaleDateString('en-US', { weekday: 'short' }), md: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) };
-}
-
 export function Table({ entries, viewStartMs, viewEndMs, doseAt, colorForDose, hideInjections = false }: TableProps) {
-  const rows = computeLogbook(entries)
-    .map((r) => ({ ...r, ms: new Date(`${r.date}T12:00:00`).getTime() }))
-    .filter((r) => r.ms >= viewStartMs && r.ms <= viewEndMs);
+  const rows = weightRows({ entries, viewStartMs, viewEndMs });
 
   if (!rows.length) {
     return <p className="p-6 text-center text-sm text-slate-400">No weight data yet.</p>;

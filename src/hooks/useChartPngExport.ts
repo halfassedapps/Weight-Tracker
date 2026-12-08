@@ -1,4 +1,5 @@
 import { useState, type RefObject } from 'react';
+import { drawTable, tableImageHeight, type TableImage } from '../lib/chartTableImage';
 
 export interface ChartPngExportOptions {
   title: string;
@@ -8,7 +9,13 @@ export interface ChartPngExportOptions {
   width: number;
   height: number;
   scale?: number;
+  /** Set while a table is showing: it's drawn in place of the chart SVG. */
+  table?: TableImage;
 }
+
+// Browsers refuse canvases past roughly this many pixels (iOS Safari: ~16.7M),
+// so a long table is exported at a lower scale instead of failing.
+const MAX_CANVAS_PIXELS = 16_000_000;
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif";
 const HEADER_H = 54;
@@ -31,41 +38,48 @@ const HEADER_H = 54;
 export function useChartPngExport(svgRef: RefObject<SVGSVGElement | null>, opts: ChartPngExportOptions) {
   const [isSharing, setIsSharing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const { title, subtitleLines = [], filename, width, height, scale = 3 } = opts;
+  const { title, subtitleLines = [], filename, width, height, scale = 3, table } = opts;
 
-  const renderBlob = async (): Promise<Blob> => {
-    if (!svgRef.current) throw new Error('Chart SVG not mounted');
-    const svgClone = svgRef.current.cloneNode(true) as SVGSVGElement;
+  const rasterizeSvg = async (svg: SVGSVGElement): Promise<HTMLImageElement> => {
+    const svgClone = svg.cloneNode(true) as SVGSVGElement;
     svgClone.setAttribute('width', String(width * scale));
     svgClone.setAttribute('height', String(height * scale));
     const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     styleEl.textContent = `text { font-family: ${FONT}; }`;
     svgClone.insertBefore(styleEl, svgClone.firstChild);
     const svgString = new XMLSerializer().serializeToString(svgClone);
-    const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
-
     const img = new Image();
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error('Failed to rasterize chart SVG'));
-      img.src = svgUrl;
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
     });
+    return img;
+  };
+
+  const renderBlob = async (): Promise<Blob> => {
+    if (!table && !svgRef.current) throw new Error('Chart SVG not mounted');
+    const img = table ? null : await rasterizeSvg(svgRef.current!);
+    const contentH = table ? tableImageHeight(table) : height;
+    const totalH = HEADER_H + contentH;
+    const outScale = Math.min(scale, Math.sqrt(MAX_CANVAS_PIXELS / (width * totalH)));
 
     const canvas = document.createElement('canvas');
-    canvas.width = width * scale;
-    canvas.height = (height + HEADER_H) * scale;
+    canvas.width = Math.floor(width * outScale);
+    canvas.height = Math.floor(totalH * outScale);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context unavailable');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(scale, scale);
+    ctx.scale(outScale, outScale);
     ctx.fillStyle = '#1c1c1e';
     ctx.font = `700 13px ${FONT}`;
     ctx.fillText(title, 14, 18);
     ctx.fillStyle = '#4a90d9';
     ctx.font = `600 10px ${FONT}`;
     subtitleLines.forEach((line, i) => ctx.fillText(line, 14, 32 + i * 12));
-    ctx.drawImage(img, 0, HEADER_H, width, height);
+    if (table) drawTable(ctx, table, HEADER_H, width, FONT);
+    else ctx.drawImage(img!, 0, HEADER_H, width, height);
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Failed to encode PNG');

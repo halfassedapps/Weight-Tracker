@@ -20,6 +20,7 @@ import { safeSetItem } from '../../../lib/storage';
 import type { WeightAnnotation } from '../../../lib/gist/types';
 import { Chart } from './Chart';
 import { Table } from './Table';
+import { weightTableImage } from './tableImage';
 import { TrendLinesMenu } from './TrendLinesMenu';
 import { useWeightSeries } from './useWeightSeries';
 
@@ -94,6 +95,17 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
     filename: 'weight-trend.png',
     width: 360,
     height: 200,
+    table:
+      mode === 'table' && gist
+        ? weightTableImage({
+            entries: gist.entries,
+            viewStartMs: series.viewStartMs,
+            viewEndMs: series.viewEndMs,
+            doseAt: series.doseAt,
+            colorForDose: series.colorForDose,
+            hideInjections: forceViewOnly || !showInjections,
+          })
+        : undefined,
   });
 
   if (isLoading) return <p className="p-6 text-center text-sm text-slate-400">Loading…</p>;

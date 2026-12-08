@@ -3,22 +3,8 @@
 // expands into its individual rides. Simplified from V1: no click-through
 // to the activity's intervals.icu page.
 import { useState } from 'react';
-import type { RideActivity } from '../../../lib/gist/types';
 import type { RidePoint } from './useRidesSeries';
-
-function fmtDur(secs: number) {
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
-
-function rideLabel(r: RideActivity) {
-  return r.sport && r.sport !== 'Ride' && r.sport !== 'VirtualRide' ? `${r.sport} · ${r.name}` : r.name;
-}
-
-function dayGroupLabel(p: RidePoint) {
-  return p.rides.length > 1 ? `${p.rides.length} activities` : rideLabel(p.rides[0]);
-}
+import { dayGroupLabel, fmtDur, rideDayRows, rideLabel } from './tableImage';
 
 const GRID_COLS = '16px 1fr 1.4fr .9fr .8fr .8fr';
 
@@ -29,7 +15,7 @@ export function Table({ points }: { points: RidePoint[] }) {
     return <p className="p-6 text-center text-sm text-slate-400">No ride data in this range.</p>;
   }
 
-  const rows = [...points].sort((a, b) => b.date.localeCompare(a.date));
+  const rows = rideDayRows(points);
 
   const toggle = (date: string) => {
     setExpanded((prev) => {

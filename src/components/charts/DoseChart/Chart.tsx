@@ -24,7 +24,10 @@ export function Chart({ svgRef, series, showWeight }: ChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
   const { periods, weightPts, doseAtMs, weightAtMs, maintMarkers, lifetimeStartMs, viewStartMs, viewEndMs } = series;
 
-  const PAD = useMemo(() => ({ t: 14, r: showWeight ? 30 : 14, b: 30, l: 30 }), [showWeight]);
+  // l/r widened from 30 to 40 (when a secondary axis is shown) to make room
+  // for the rotated "Weekly Dose (mg)" / "Weight (lbs)" axis titles outside
+  // the tick number labels.
+  const PAD = useMemo(() => ({ t: 14, r: showWeight ? 40 : 14, b: 30, l: 40 }), [showWeight]);
   const cW = VW - PAD.l - PAD.r;
   const cH = VH - PAD.t - PAD.b;
   const xOf = (ms: number) => PAD.l + ((ms - viewStartMs) / (viewEndMs - viewStartMs || 1)) * cW;
@@ -66,7 +69,10 @@ export function Chart({ svgRef, series, showWeight }: ChartProps) {
 
   const weightPath = weightPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOf(p.ms).toFixed(2)} ${yOfWeight(p.lbs).toFixed(2)}`).join(' ');
 
-  const doseStep = yMaxDose <= 10 ? 2.5 : yMaxDose <= 20 ? 5 : 10;
+  // Finer than a plain fraction-of-max step so the actual logged doses
+  // (which move in 0.25-0.5mg increments) land close to a labeled
+  // gridline, rather than only 0/half/max being readable.
+  const doseStep = yMaxDose <= 5 ? 0.5 : yMaxDose <= 10 ? 1 : yMaxDose <= 20 ? 2.5 : 5;
   const yTicksDose: number[] = [];
   for (let v = 0; v <= yMaxDose; v += doseStep) yTicksDose.push(v);
 
@@ -136,6 +142,17 @@ export function Chart({ svgRef, series, showWeight }: ChartProps) {
           </text>
         </g>
       ))}
+      <text
+        x={10}
+        y={PAD.t + cH / 2}
+        textAnchor="middle"
+        fontSize={5.5}
+        fontWeight={600}
+        fill="#8e8e93"
+        transform={`rotate(-90, 10, ${PAD.t + cH / 2})`}
+      >
+        Weekly Dose (mg)
+      </text>
 
       <line x1={PAD.l} y1={PAD.t} x2={PAD.l} y2={PAD.t + cH} stroke="rgba(0,0,0,.1)" strokeWidth={0.5} />
       <line x1={PAD.l} y1={PAD.t + cH} x2={PAD.l + cW} y2={PAD.t + cH} stroke="rgba(0,0,0,.1)" strokeWidth={0.5} />
@@ -185,6 +202,19 @@ export function Chart({ svgRef, series, showWeight }: ChartProps) {
             {v}
           </text>
         ))}
+      {showWeight && (
+        <text
+          x={VW - 10}
+          y={PAD.t + cH / 2}
+          textAnchor="middle"
+          fontSize={5.5}
+          fontWeight={600}
+          fill="#34c759"
+          transform={`rotate(90, ${VW - 10}, ${PAD.t + cH / 2})`}
+        >
+          Weight (lbs)
+        </text>
+      )}
 
       <text x={PAD.l - 3} y={PAD.t + cH + 10} textAnchor="end" fontSize={3.5} fill="#aeaeb2">
         Week

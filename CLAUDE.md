@@ -29,14 +29,20 @@ V1 keeps running indefinitely; this is not a migration-in-place. Full rationale:
 
 **URL cutover (done):** this repo was renamed from `weight-trackerV2` to `Weight-Tracker`, taking
 over the plain name/path (`https://halfassedapps.github.io/Weight-Tracker/`) once V2 reached
-parity; V1 was renamed to `Weight-TrackerV1` to free that name. `vite.config.ts`'s `base` and the
-one cross-repo reference (`src/hooks/useBodyScans.ts`, which reads V1's body-scan videos) were
-updated to match — if either repo is ever renamed again, both need to change together.
+parity; V1 was renamed to `Weight-TrackerV1` to free that name.
+
+**V2 is fully standalone (V1 is sunset).** The Python watcher (`watcher/weight_export_watcher.py` —
+Apple Health CSV auto-import, the *only* path intervals.icu ride data gets into the Gist, and a
+weight push back out to intervals.icu) and the `body-scans/` progress-video files were relocated from
+V1's repo into this one; `src/hooks/useBodyScans.ts` reads them from this repo now, not V1's. Every
+path the watcher touches (export-watch folder, state file, Keychain-based credentials) was already
+independent of which repo its script file lives in, so this was a pure file relocation, not a rewrite.
+The installed launchd job (`~/Library/LaunchAgents/com.halfassedapps.weight-tracker-watcher.plist`)
+points at this repo's copy. V1's own MCP server stays in V1's repo, untouched and unused by V2.
 
 **The only integration surface between V1 and V2 is one shared GitHub Gist** (ID in
-`src/lib/gist/client.ts`, file `weight-data.json`) that both apps — plus a Python watcher and an MCP
-server that live only in the V1 repo — read and write. Neither repo depends on the other's code,
-build, or deploy.
+`src/lib/gist/client.ts`, file `weight-data.json`) that both apps read and write. Neither repo depends
+on the other's code, build, or deploy.
 
 **Full-file PATCH semantics (read this before touching `src/lib/gist/`):** every Gist write replaces
 the *entire* file. Any field a write doesn't carry forward gets silently deleted, not left alone —

@@ -9,13 +9,13 @@ This is a **from-scratch rewrite in an isolated repo**, not a fork or a migratio
 - V1 is a single 10,000+ line `index.html` (React via UMD `<script>` tags + Babel-standalone, zero build step, zero tests), deployed by pushing straight to its `github-pages-gist` branch.
 - V2 (this repo) is a normal Vite/TS app with real tests and a real build, deployed independently via GitHub Actions to its own GitHub Pages site.
 - **Both apps read and write the exact same GitHub Gist** (`weight-data.json`, ID in `src/lib/gist/client.ts`) — that's the entire integration surface between them. Neither repo depends on the other's code, build, or deploy.
-- V1's Python watcher (`watcher/weight_export_watcher.py`, scheduled via launchd) and its MCP server stay in the V1 repo, untouched. V2 never talks to them directly, only to the Gist they also write to.
+- **V2 is standalone — V1 is sunset.** The Python watcher (`watcher/weight_export_watcher.py`, scheduled via launchd — Apple Health CSV auto-import, the only path intervals.icu ride data reaches the Gist, and a weight push back out to intervals.icu) and the `body-scans/` progress videos were relocated here from V1's repo; this repo no longer depends on V1's repo existing. V1's MCP server stays in V1's repo, unused by V2.
 
 See the project plan (shared with the user, not checked into this repo) for the full architecture rationale and phasing. Short version: `src/lib/gist/` is the data contract both apps must agree on; everything there is a deliberate port of V1's `parseGistPayload`/`patchGist` logic (index.html:669-807), typed and tested.
 
 ## ⚠️ Full-file PATCH semantics — read before touching `src/lib/gist/`
 
-Every Gist write **replaces the entire file**. A field `writeGist`'s `mutate` callback doesn't carry forward in the payload it returns gets **deleted from the Gist**, not left alone — this already bit V1's own watcher once (a field was silently reset on every sync until it was added to the pass-through list). `normalizeGistPayload` (`src/lib/gist/validate.ts`) exists specifically so every write is schema-complete by construction, and `writeGist` (`src/lib/gist/client.ts`) re-fetches and retries before patching (mirroring the watcher's own race-avoidance) since the watcher, V1, and V2 can all write concurrently. If you add a new Gist field, update `types.ts`, `validate.ts`, **and** confirm V1 + the watcher either write it or pass it through unchanged — otherwise V2 writing it will work until the watcher's next run quietly deletes it.
+Every Gist write **replaces the entire file**. A field `writeGist`'s `mutate` callback doesn't carry forward in the payload it returns gets **deleted from the Gist**, not left alone — this already bit the watcher once (a field was silently reset on every sync until it was added to the pass-through list). `normalizeGistPayload` (`src/lib/gist/validate.ts`) exists specifically so every write is schema-complete by construction, and `writeGist` (`src/lib/gist/client.ts`) re-fetches and retries before patching (mirroring the watcher's own race-avoidance) since the watcher and V2 can both write concurrently. If you add a new Gist field, update `types.ts`, `validate.ts`, **and** confirm `watcher/weight_export_watcher.py` either computes it or passes it through unchanged — otherwise V2 writing it will work until the watcher's next run quietly deletes it.
 
 ## Stack
 
@@ -44,4 +44,6 @@ tests/
   unit/           # Vitest, mirrors src/lib/
   integration/    # Playwright
   fixtures/       # synthetic (not real) Gist-shaped sample data for tests
+watcher/          # standalone Python script (launchd-scheduled), relocated from V1 — see above
+body-scans/       # progress-video files the Progress Videos tab reads, also relocated from V1
 ```

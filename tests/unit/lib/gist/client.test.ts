@@ -22,6 +22,7 @@ function basePayload(overrides: Partial<GistPayload> = {}): GistPayload {
     heightIn: 67,
     maintenanceDriftLbs: 2,
     maintenanceHistory: [],
+    goalHistory: [],
     bmrProfile: null,
     ...overrides,
   };

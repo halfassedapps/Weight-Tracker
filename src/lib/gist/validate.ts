@@ -20,6 +20,7 @@ import type {
   CalorieRow,
   DatedTarget,
   GistPayload,
+  GoalHistoryEntry,
   Injection,
   IntervalsActivities,
   MaintenanceHistoryEntry,
@@ -82,6 +83,13 @@ function normalizeMaintenanceHistory(raw: unknown): MaintenanceHistoryEntry[] {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function normalizeGoalHistory(raw: unknown): GoalHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as GoalHistoryEntry[])
+    .filter((g) => g && g.date && typeof g.goalLbs === 'number' && typeof g.maintenanceDriftLbs === 'number')
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function normalizeBmrProfile(raw: unknown): BmrProfile | null {
   const v = raw as Partial<BmrProfile> | null | undefined;
   if (!v || typeof v.age !== 'number' || v.age <= 0) return null;
@@ -126,6 +134,7 @@ export function normalizeGistPayload(raw: RawGistPayload): GistPayload {
         ? maintenanceDriftLbs
         : MAINTENANCE_DRIFT_LBS_DEFAULT,
     maintenanceHistory: normalizeMaintenanceHistory(raw.maintenanceHistory),
+    goalHistory: normalizeGoalHistory(raw.goalHistory),
     bmrProfile: normalizeBmrProfile(raw.bmrProfile),
   };
 }

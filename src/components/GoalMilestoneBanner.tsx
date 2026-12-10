@@ -24,10 +24,11 @@ import { safeGetJSON, safeSetJSON } from '../lib/storage';
 const LS_DISMISS_KEY = 'weight-tracker-goal-banner-dismiss';
 const LS_CELEBRATED_KEY = 'weight-tracker-goal-celebrated';
 
-interface DismissState {
-  goal: number;
-  at: number;
-}
+/** goalLbs -> highest milestone tier (`at`) already recorded for that exact
+ * goal value — not just the single most recent one, so reverting back to a
+ * previously-used goal doesn't re-fire its confetti/banner as if newly
+ * reached. Keyed per-goal instead of a single {goal, at} record. */
+type TierMap = Record<number, number>;
 
 const CONFETTI_COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#5ac8fa', '#5856d6', '#ff2d55', '#bf5af2'];
 
@@ -76,8 +77,8 @@ export function GoalMilestoneBanner() {
   const { data: gist } = useGistData();
   const { isAdmin } = useAuth();
   const gistWrite = useGistWrite();
-  const [dismissed, setDismissed] = useState<DismissState | null>(() => safeGetJSON<DismissState>(LS_DISMISS_KEY));
-  const [celebrated, setCelebrated] = useState<DismissState | null>(() => safeGetJSON<DismissState>(LS_CELEBRATED_KEY));
+  const [dismissed, setDismissed] = useState<TierMap>(() => safeGetJSON<TierMap>(LS_DISMISS_KEY) ?? {});
+  const [celebrated, setCelebrated] = useState<TierMap>(() => safeGetJSON<TierMap>(LS_CELEBRATED_KEY) ?? {});
   const [showConfetti, setShowConfetti] = useState(false);
 
   const todayMs = new Date().setHours(12, 0, 0, 0);
@@ -90,9 +91,10 @@ export function GoalMilestoneBanner() {
 
   useEffect(() => {
     if (milestoneAt == null || !gist) return;
-    const isNew = !celebrated || celebrated.goal !== gist.goalLbs || celebrated.at < milestoneAt;
+    const prevAt = celebrated[gist.goalLbs];
+    const isNew = prevAt === undefined || prevAt < milestoneAt;
     if (!isNew) return;
-    const next = { goal: gist.goalLbs, at: milestoneAt };
+    const next = { ...celebrated, [gist.goalLbs]: milestoneAt };
     safeSetJSON(LS_CELEBRATED_KEY, next);
     setCelebrated(next);
     setShowConfetti(true);
@@ -137,11 +139,11 @@ export function GoalMilestoneBanner() {
   const milestone = status.milestone;
   if (!milestone) return null;
   const roundedBeyond = Math.round(status.beyond * 10) / 10;
-  const tierSilenced = !!dismissed && dismissed.goal === gist.goalLbs && dismissed.at >= milestone.at;
+  const tierSilenced = (dismissed[gist.goalLbs] ?? -Infinity) >= milestone.at;
   if (tierSilenced) return null;
 
   const silence = () => {
-    const next = { goal: gist.goalLbs, at: milestone.at };
+    const next = { ...dismissed, [gist.goalLbs]: milestone.at };
     safeSetJSON(LS_DISMISS_KEY, next);
     setDismissed(next);
   };

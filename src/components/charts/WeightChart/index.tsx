@@ -14,8 +14,14 @@ import { useGistWrite } from '../../../hooks/useGistWrite';
 import { useRangePicker } from '../../../hooks/useRangePicker';
 import { useChartPngExport } from '../../../hooks/useChartPngExport';
 import { useViewMode } from '../../../hooks/useViewMode';
+import { msToLocalDate } from '../../../lib/domain/csv';
+import { getDoseSchedule } from '../../../lib/domain/dosing';
 import { BMI_RANGES, bmiCategory, lbsAtBmi } from '../../../lib/domain/format';
+import { computeGoalStatus } from '../../../lib/domain/goal';
+import { seedGoalHistoryIfEmpty, upsertGoalHistoryEntry } from '../../../lib/domain/goalHistory';
+import { deriveMaintenanceState } from '../../../lib/domain/maintenance';
 import { TREND_PERIOD_OPTIONS, type AggregateId } from '../../../lib/domain/trendLine';
+import { computeLogbook } from '../../../lib/domain/weightSeries';
 import { safeSetItem } from '../../../lib/storage';
 import type { WeightAnnotation } from '../../../lib/gist/types';
 import { Chart } from './Chart';
@@ -115,11 +121,37 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
   // Admin-only inline edits for goalLbs/maintenanceDriftLbs — commits only on
   // a real, valid change (ported from V1's commitGoal/commitDrift), via the
   // one shared writeGist path every admin mutation in this app goes through.
+  // Both also append a goalHistory entry so the chart can keep showing what
+  // the goal used to be, instead of retroactively repainting all of history
+  // with the new value — see lib/domain/goalHistory.ts.
   const commitGoal = () => {
     const n = parseFloat(goalDraft);
     setEditingGoal(false);
     if (!Number.isFinite(n) || n <= 0 || n === gist.goalLbs) return;
-    gistWrite.mutate((current) => ({ ...current, goalLbs: n }));
+    const todayStr = msToLocalDate(Date.now());
+    gistWrite.mutate((current) => {
+      const seeded = seedGoalHistoryIfEmpty(current.goalHistory, current.goalLbs, current.maintenanceDriftLbs);
+      const nextGoalHistory = upsertGoalHistoryEntry(seeded, todayStr, n, current.maintenanceDriftLbs);
+      // A new goal that isn't reached yet directly contradicts "currently
+      // maintaining" — auto-exit Maintenance Mode the same way the manual
+      // "Stop Maintenance Mode" button does, rather than leaving the app in
+      // a self-contradictory state until the user remembers to flip it.
+      const { maintenanceMode } = deriveMaintenanceState(current.maintenanceHistory, Date.now());
+      const status = maintenanceMode ? computeGoalStatus(computeLogbook(current.entries), n) : null;
+      const shouldAutoStop = maintenanceMode && !status?.atGoal;
+      const nextMaintenanceHistory = shouldAutoStop
+        ? [
+            ...current.maintenanceHistory,
+            { date: todayStr, action: 'stop' as const, doseMg: getDoseSchedule(current.injections, current.injSchedule, false)?.weeklyDose ?? 0 },
+          ]
+        : current.maintenanceHistory;
+      return {
+        ...current,
+        goalLbs: n,
+        goalHistory: nextGoalHistory,
+        maintenanceHistory: nextMaintenanceHistory,
+      };
+    });
   };
 
   const commitDrift = () => {
@@ -130,7 +162,15 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
     // step="0.5" only guides the browser's spinner.
     const snapped = Math.round(n * 2) / 2;
     if (snapped === gist.maintenanceDriftLbs) return;
-    gistWrite.mutate((current) => ({ ...current, maintenanceDriftLbs: snapped }));
+    const todayStr = msToLocalDate(Date.now());
+    gistWrite.mutate((current) => {
+      const seeded = seedGoalHistoryIfEmpty(current.goalHistory, current.goalLbs, current.maintenanceDriftLbs);
+      return {
+        ...current,
+        maintenanceDriftLbs: snapped,
+        goalHistory: upsertGoalHistoryEntry(seeded, todayStr, current.goalLbs, snapped),
+      };
+    });
   };
 
   // Keyed by id: add-or-replace on save, filter-out on delete — both ported
@@ -416,7 +456,6 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
           svgRef={svgRef}
           series={series}
           goalLbs={gist.goalLbs}
-          maintenanceDriftLbs={gist.maintenanceDriftLbs}
           hideInjections={forceViewOnly || !showInjections}
           annotations={showAnnotations ? gist.weightAnnotations : []}
           isAdmin={isAdmin}

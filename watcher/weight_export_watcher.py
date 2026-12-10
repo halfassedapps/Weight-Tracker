@@ -690,9 +690,9 @@ def main():
             # This is a full-file PATCH, not a merge — any field fetched-and-not-
             # re-sent here gets silently deleted from the Gist. calorieTargets/
             # proteinTargets/goalLbs/heightIn/maintenanceDriftLbs/
-            # maintenanceHistory/bmrProfile have no watcher-side concept of
-            # their own, so just pass through whatever's already there
-            # untouched.
+            # maintenanceHistory/goalHistory/bmrProfile have no watcher-side
+            # concept of their own, so just pass through whatever's already
+            # there untouched.
             'calorieTargets': gist.get('calorieTargets', []),
             'proteinTargets': gist.get('proteinTargets', []),
             'weightAnnotations': gist.get('weightAnnotations', []),
@@ -700,6 +700,7 @@ def main():
             'heightIn': gist.get('heightIn', 67),
             'maintenanceDriftLbs': gist.get('maintenanceDriftLbs', 2),
             'maintenanceHistory': gist.get('maintenanceHistory', []),
+            'goalHistory': gist.get('goalHistory', []),
             'bmrProfile': gist.get('bmrProfile'),
         }
         if intervals_creds:

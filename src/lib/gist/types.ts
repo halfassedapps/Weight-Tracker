@@ -84,6 +84,22 @@ export interface MaintenanceHistoryEntry {
   doseMg: number;
 }
 
+/**
+ * Append-only log of goal/maintenance-range changes — an entry marks the
+ * date a `goalLbs`/`maintenanceDriftLbs` pair became effective, not a
+ * stored period (periods are derived, see lib/domain/goalHistory.ts,
+ * mirroring how MaintenanceHistoryEntry's start/stop log becomes periods
+ * via deriveMaintenanceState). `goalLbs`/`maintenanceDriftLbs` at the top
+ * level of GistPayload remain the current value for every existing read
+ * site; this array exists only so the weight chart can render what the
+ * goal used to be, not retroactively repaint history with today's value.
+ */
+export interface GoalHistoryEntry {
+  date: string;
+  goalLbs: number;
+  maintenanceDriftLbs: number;
+}
+
 export type BmrActivityLevelId = 'sedentary' | 'light' | 'moderate' | 'active' | 'veryActive';
 
 export interface BmrProfile {
@@ -146,6 +162,7 @@ export interface GistPayload {
   heightIn: number;
   maintenanceDriftLbs: number;
   maintenanceHistory: MaintenanceHistoryEntry[];
+  goalHistory: GoalHistoryEntry[];
   bmrProfile: BmrProfile | null;
 }
 

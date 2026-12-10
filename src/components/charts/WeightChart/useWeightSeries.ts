@@ -41,6 +41,8 @@ export interface WeightSeriesStats {
   /** Change over the selected Trend period window (negative = loss), for the "Weight loss" stat. */
   periodLoss: number | null;
   periodLabel: string;
+  /** Average of every reading in the selected Data range (not lifetime) — distinct from `currentLbs`. */
+  periodAvgLbs: number;
 }
 
 export interface WeightChartControls {
@@ -195,6 +197,10 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
     const pctToGoal = Math.min((totalLost / (startLbs - gist.goalLbs)) * 100, 100);
     const periodCutoffMs = controls.trendDays > 0 ? todayMs - controls.trendDays * 86400000 : 0;
     const periodLoss = lbsAtMs(allPoints, periodCutoffMs) - currentLbs;
+    // Scoped to the Data range selector (`points`), not the lifetime series —
+    // this is "what's my average weight over what I'm currently looking at,"
+    // distinct from `currentLbs` (the single latest reading).
+    const periodAvgLbs = points.reduce((s, p) => s + p.lbs, 0) / points.length;
 
     return {
       points,
@@ -213,6 +219,7 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
         pctToGoal,
         periodLoss,
         periodLabel: TREND_PERIOD_PHRASE[controls.trendDays] ?? '',
+        periodAvgLbs,
       },
       viewStartMs,
       viewEndMs,

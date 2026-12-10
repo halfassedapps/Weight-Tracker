@@ -172,6 +172,11 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
     <Card>
       <div className="flex items-center justify-between gap-2 px-3 pt-2 flex-wrap">
         <RangePickerSelect range={range} />
+        {series.stats && (
+          <span className="text-[11px] font-semibold text-slate-500">
+            Avg: <span className="text-slate-900 tabular-nums">{series.stats.periodAvgLbs.toFixed(1)} lbs</span>
+          </span>
+        )}
         <GraphTableToggle mode={mode} onChange={setMode} />
       </div>
 

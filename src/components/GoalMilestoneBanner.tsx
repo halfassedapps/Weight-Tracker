@@ -30,6 +30,25 @@ const LS_CELEBRATED_KEY = 'weight-tracker-goal-celebrated';
  * reached. Keyed per-goal instead of a single {goal, at} record. */
 type TierMap = Record<number, number>;
 
+/** Pre-this-feature localStorage held a single `{ goal, at }` record, which
+ * is still a truthy object — read directly as a TierMap it silently becomes
+ * `{ goal: 152, at: 0 }`, so `tierMap[152]` is undefined and the already-seen
+ * milestone looks brand new (one unwanted confetti replay + stray "goal"/"at"
+ * keys left behind permanently). Fold any legacy record into the new shape
+ * instead of trusting raw storage as already-migrated. */
+function migrateTierMap(raw: unknown): TierMap {
+  if (!raw || typeof raw !== 'object') return {};
+  const obj = raw as Record<string, unknown>;
+  const next: TierMap = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'goal' || k === 'at' || typeof v !== 'number') continue;
+    const n = Number(k);
+    if (Number.isFinite(n)) next[n] = v;
+  }
+  if (typeof obj.goal === 'number' && typeof obj.at === 'number' && !(obj.goal in next)) next[obj.goal] = obj.at;
+  return next;
+}
+
 const CONFETTI_COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#5ac8fa', '#5856d6', '#ff2d55', '#bf5af2'];
 
 function ConfettiBurst() {
@@ -77,8 +96,8 @@ export function GoalMilestoneBanner() {
   const { data: gist } = useGistData();
   const { isAdmin } = useAuth();
   const gistWrite = useGistWrite();
-  const [dismissed, setDismissed] = useState<TierMap>(() => safeGetJSON<TierMap>(LS_DISMISS_KEY) ?? {});
-  const [celebrated, setCelebrated] = useState<TierMap>(() => safeGetJSON<TierMap>(LS_CELEBRATED_KEY) ?? {});
+  const [dismissed, setDismissed] = useState<TierMap>(() => migrateTierMap(safeGetJSON(LS_DISMISS_KEY)));
+  const [celebrated, setCelebrated] = useState<TierMap>(() => migrateTierMap(safeGetJSON(LS_CELEBRATED_KEY)));
   const [showConfetti, setShowConfetti] = useState(false);
 
   const todayMs = new Date().setHours(12, 0, 0, 0);

@@ -4,7 +4,7 @@ import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
 import { TodayMarker } from '../shared/TodayMarker';
 import type { WeightAnnotation } from '../../../lib/gist/types';
-import type { WeightSeries } from './useWeightSeries';
+import type { GoalChangeMarker, WeightSeries } from './useWeightSeries';
 
 const VW = 360;
 const VH = 200;
@@ -33,8 +33,8 @@ const PILL_ROW_Y = [2, 2 + PILL_H + 2]; // row 0 top, row 1 top
 interface ChartProps {
   svgRef: RefObject<SVGSVGElement | null>;
   series: WeightSeries;
+  /** Current goal — legacy periods get their own value from series.goalPeriods instead. */
   goalLbs: number;
-  maintenanceDriftLbs: number;
   /** Share view only — flattens the per-dose line coloring so a public link never implies dosing history. */
   hideInjections?: boolean;
   annotations: WeightAnnotation[];
@@ -49,6 +49,7 @@ interface TipState {
   ms: number;
   lbs: number;
   maint: 'start' | 'stop' | null;
+  goalChange: GoalChangeMarker | null;
 }
 
 function fmtShort(dateStr: string) {
@@ -59,7 +60,6 @@ export function Chart({
   svgRef,
   series,
   goalLbs,
-  maintenanceDriftLbs,
   hideInjections = false,
   annotations,
   isAdmin = false,
@@ -70,7 +70,7 @@ export function Chart({
   const [annoTip, setAnnoTip] = useState<string | null>(null);
   const [addBtnTip, setAddBtnTip] = useState(false);
   const annoHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, viewStartMs, viewEndMs } = series;
+  const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, goalPeriods, goalChangeMarkers, viewStartMs, viewEndMs } = series;
   const points = displayPts;
   const todayMs = new Date().setHours(12, 0, 0, 0);
 
@@ -187,23 +187,33 @@ export function Chart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hideInjections, doseChanges, points, viewStartMs, viewEndMs]);
 
-  // Goal-line segmentation: a plain dashed line while in weight-loss mode,
-  // a shaded ± band with a dashed centerline while in maintenance mode.
+  // Which goal/drift value applied at a given date — defaults to the last
+  // (current) period if somehow none match (shouldn't happen: goalPeriods
+  // always covers -Infinity..viewEndMs with no gaps).
+  const goalPeriodAt = (ms: number) => goalPeriods.find((p) => ms >= p.startMs && ms <= p.endMs) ?? goalPeriods[goalPeriods.length - 1];
+
+  // Goal-line segmentation: a plain dashed line while in weight-loss mode, a
+  // shaded ± band with a dashed centerline while in maintenance mode — now
+  // also re-segmented at every goal-history change, so a legacy period
+  // renders at its own goal/drift values instead of today's.
   const goalSegs = useMemo(() => {
-    const segs: { start: number; end: number; band: boolean }[] = [];
+    const segs: { start: number; end: number; band: boolean; goalLbs: number; driftLbs: number; isCurrent: boolean }[] = [];
     const STEP = 86400000;
     let cursor = viewStartMs;
     for (let ms = viewStartMs; ms <= viewEndMs; ms += STEP) {
       const band = modeAtMs(ms) === 'maintenance';
+      const period = goalPeriodAt(ms);
       const last = segs[segs.length - 1];
-      if (last && last.band === band) last.end = ms;
-      else segs.push({ start: cursor, end: ms, band });
+      if (last && last.band === band && last.goalLbs === period.goalLbs && last.driftLbs === period.maintenanceDriftLbs) {
+        last.end = ms;
+      } else {
+        segs.push({ start: cursor, end: ms, band, goalLbs: period.goalLbs, driftLbs: period.maintenanceDriftLbs, isCurrent: period.isCurrent });
+      }
       cursor = ms;
     }
     return segs;
-  }, [viewStartMs, viewEndMs, modeAtMs]);
-  const bandTopY = yOf(goalLbs + maintenanceDriftLbs);
-  const bandBotY = yOf(goalLbs - maintenanceDriftLbs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewStartMs, viewEndMs, modeAtMs, goalPeriods]);
 
   const yTicks = useMemo(() => {
     const ticks: number[] = [];
@@ -241,7 +251,8 @@ export function Chart({
       }
     }
     const nearMarker = maintMarkers.find((m) => Math.abs(xOf(m.ms) - x) < 3);
-    setTip({ x: xOf(best.ms), ms: best.ms, lbs: best.lbs, maint: nearMarker ? nearMarker.action : null });
+    const nearGoalChange = goalChangeMarkers.find((m) => Math.abs(xOf(m.ms) - x) < 3);
+    setTip({ x: xOf(best.ms), ms: best.ms, lbs: best.lbs, maint: nearMarker ? nearMarker.action : null, goalChange: nearGoalChange ?? null });
   };
 
   if (!points.length) {
@@ -256,28 +267,36 @@ export function Chart({
       onMouseMove={onMouseMove}
       onMouseLeave={() => setTip(null)}
     >
-      {/* Maintenance band */}
+      {/* Maintenance band — each segment at its own period's goal ± drift,
+          not necessarily today's. */}
       {goalSegs
         .filter((s) => s.band)
-        .map((s, i) => (
-          <rect
-            key={`band-${i}`}
-            x={xOf(s.start)}
-            y={bandTopY}
-            width={Math.max(0, xOf(s.end) - xOf(s.start))}
-            height={Math.max(0, bandBotY - bandTopY)}
-            fill="rgba(74,144,217,.12)"
-          />
-        ))}
+        .map((s, i) => {
+          const segBandTopY = yOf(s.goalLbs + s.driftLbs);
+          const segBandBotY = yOf(s.goalLbs - s.driftLbs);
+          return (
+            <rect
+              key={`band-${i}`}
+              x={xOf(s.start)}
+              y={segBandTopY}
+              width={Math.max(0, xOf(s.end) - xOf(s.start))}
+              height={Math.max(0, segBandBotY - segBandTopY)}
+              fill="rgba(74,144,217,.12)"
+            />
+          );
+        })}
 
       {/* Goal line (dashed, both modes), with an always-visible "weight loss
           goal" / "maintenance goal" label centered on each long-enough
           segment — ported from V1 (index.html:6588-6617). A sliver segment
-          near the view's edge skips the label rather than clipping it. */}
+          near the view's edge skips the label rather than clipping it. A
+          legacy (non-current) segment appends its numeric value, since the
+          Y-axis tick only ever labels today's goal. */}
       {goalSegs.map((s, i) => {
         const x1 = xOf(s.start);
         const x2 = xOf(s.end);
-        const labelStr = s.band ? 'maintenance goal' : 'weight loss goal';
+        const segGoalY = yOf(s.goalLbs);
+        const labelStr = `${s.band ? 'maintenance goal' : 'weight loss goal'}${s.isCurrent ? '' : `: ${s.goalLbs}`}`;
         const labelFontSize = 6;
         const labelLetterSpacing = 0.2;
         const labelW = labelStr.length * labelFontSize * 0.62 + (labelStr.length - 1) * labelLetterSpacing;
@@ -287,9 +306,9 @@ export function Chart({
           <g key={`goal-${i}`}>
             <line
               x1={x1}
-              y1={goalY}
+              y1={segGoalY}
               x2={x2}
-              y2={goalY}
+              y2={segGoalY}
               stroke={s.band ? '#4a90d9' : '#34c759'}
               strokeWidth={s.band ? 1 : 1.5}
               strokeDasharray={s.band ? '2,2' : '5,3'}
@@ -299,7 +318,7 @@ export function Chart({
               <g style={{ pointerEvents: 'none' }}>
                 <rect
                   x={(x1 + x2) / 2 - labelW / 2 - 4}
-                  y={goalY - labelFontSize / 2 - 2.5}
+                  y={segGoalY - labelFontSize / 2 - 2.5}
                   width={labelW + 8}
                   height={labelFontSize + 5}
                   rx={2}
@@ -307,7 +326,7 @@ export function Chart({
                 />
                 <text
                   x={(x1 + x2) / 2}
-                  y={goalY}
+                  y={segGoalY}
                   textAnchor="middle"
                   dominantBaseline="middle"
                   fontSize={labelFontSize}
@@ -322,6 +341,16 @@ export function Chart({
           </g>
         );
       })}
+
+      {/* Goal-change markers — one per goalHistory transition, same visual
+          language as the maintenance-toggle markers just below (vertical
+          dashed line), but system-generated from goalHistory rather than a
+          user-editable annotation. Popover shows the before/after values
+          and, if the earlier goal had actually been reached, says so — the
+          concrete "a previous goal was met" indication. */}
+      {goalChangeMarkers.map((m) => (
+        <line key={`goalchange-${m.ms}`} x1={xOf(m.ms)} y1={PAD.t} x2={xOf(m.ms)} y2={PAD.t + CH} stroke="#8e5fd0" strokeWidth={1.3} strokeDasharray="2,2" opacity={0.6} />
+      ))}
 
       {/* Maintenance toggle markers */}
       {maintMarkers.map((m) => (
@@ -471,17 +500,28 @@ export function Chart({
         !annoTip &&
         (() => {
           const maintLabel = maintToggleLabel(tip.maint);
+          // The period active at the hovered date, not the global current
+          // goal — so scrubbing back into a legacy period reports that
+          // period's own goal, same as modeAtMs already does for band/line.
+          const hoveredPeriod = goalPeriodAt(tip.ms);
           const modeLabel =
             modeAtMs(tip.ms) === 'maintenance'
-              ? `maintenance goal: ${goalLbs - maintenanceDriftLbs}–${goalLbs + maintenanceDriftLbs} lbs`
-              : `weight loss goal: ${goalLbs} lbs`;
-          const TW = maintLabel ? 128 : 100;
+              ? `maintenance goal: ${hoveredPeriod.goalLbs - hoveredPeriod.maintenanceDriftLbs}–${hoveredPeriod.goalLbs + hoveredPeriod.maintenanceDriftLbs} lbs`
+              : `weight loss goal: ${hoveredPeriod.goalLbs} lbs`;
+          const goalChangeLines = tip.goalChange
+            ? [
+                `Goal changed: ${tip.goalChange.fromGoalLbs} → ${tip.goalChange.toGoalLbs} lbs`,
+                ...(tip.goalChange.reached ? [`✓ Reached ${tip.goalChange.fromGoalLbs} lbs`] : []),
+              ]
+            : [];
+          const TW = maintLabel || goalChangeLines.length ? 128 : 100;
           // +7 bottom padding below whichever line ends up last — without
           // it, the last line sits flush against the box edge.
-          const TH = 29 + (maintLabel ? 10 : 0) + 7;
+          const TH = 29 + (maintLabel ? 10 : 0) + goalChangeLines.length * 10 + 7;
           const wy = yOf(tip.lbs);
           const tx = Math.max(PAD.l, Math.min(tip.x - TW / 2, PAD.l + CW - TW));
           const ty = Math.max(PAD.t + 2, wy - TH - 6);
+          let row = ty + 29;
           return (
             <g style={{ pointerEvents: 'none' }}>
               <line x1={tip.x} y1={PAD.t} x2={tip.x} y2={PAD.t + CH} stroke="rgba(28,28,30,.25)" strokeWidth={1} />
@@ -493,14 +533,19 @@ export function Chart({
               <text x={tx + TW / 2} y={ty + 19} textAnchor="middle" fontSize={6.5} fontWeight={600} fill="#34c759">
                 {tip.lbs.toFixed(1)} lbs
               </text>
-              <text x={tx + TW / 2} y={ty + 29} textAnchor="middle" fontSize={4} fontWeight={600} fill="#7fb2e8">
+              <text x={tx + TW / 2} y={row} textAnchor="middle" fontSize={4} fontWeight={600} fill="#7fb2e8">
                 {modeLabel}
               </text>
               {maintLabel && (
-                <text x={tx + TW / 2} y={ty + 39} textAnchor="middle" fontSize={4.5} fontWeight={600} fill="#c7c7cc">
+                <text x={tx + TW / 2} y={(row += 10)} textAnchor="middle" fontSize={4.5} fontWeight={600} fill="#c7c7cc">
                   {maintLabel}
                 </text>
               )}
+              {goalChangeLines.map((line) => (
+                <text key={line} x={tx + TW / 2} y={(row += 10)} textAnchor="middle" fontSize={4.5} fontWeight={600} fill="#c9b6ea">
+                  {line}
+                </text>
+              ))}
             </g>
           );
         })()}

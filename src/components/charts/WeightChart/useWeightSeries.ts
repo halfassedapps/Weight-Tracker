@@ -12,6 +12,7 @@
 import { useMemo } from 'react';
 import { CUSTOM_RANGE_DAYS, customDateRangeMs } from '../../../lib/domain/ranges';
 import { buildWeeklyDoseCycles, doseActiveAt, getDoseSchedule } from '../../../lib/domain/dosing';
+import { deriveGoalPeriods, wasGoalReachedByMs, type GoalPeriod } from '../../../lib/domain/goalHistory';
 import { deriveMaintenanceState, visibleMaintMarkers, type MaintenanceMarker } from '../../../lib/domain/maintenance';
 import { DOSE_PALETTE } from '../../../lib/theme';
 import { AGGREGATE_OPTIONS, binPtsByUnit, buildTrendLines, fitTrendLine, type AggregateId, type TrendLineSeries } from '../../../lib/domain/trendLine';
@@ -56,6 +57,16 @@ export interface DoseChange {
   doseMg: number;
 }
 
+/** One per goal-history transition — the chart's vertical marker + popover. */
+export interface GoalChangeMarker {
+  ms: number;
+  fromGoalLbs: number;
+  toGoalLbs: number;
+  /** Was `fromGoalLbs` actually reached (trailing-average sense, same as
+   * computeGoalStatus) before the goal changed again? */
+  reached: boolean;
+}
+
 export interface WeightSeries {
   /** oldest-first, filtered to the selected Data range — always the real
    * daily readings, regardless of `aggregate` (use `displayPts` for what's drawn). */
@@ -74,6 +85,11 @@ export interface WeightSeries {
   /** true if `ms` falls inside a maintenance period (current or historical) */
   modeAtMs: (ms: number) => 'maintenance' | 'weightloss';
   maintMarkers: MaintenanceMarker[];
+  /** Goal/maintenance-range periods over the chart's full view — more than
+   * one once the goal has ever changed; always exactly one (today's values)
+   * for a Gist that's never used goalHistory. */
+  goalPeriods: GoalPeriod[];
+  goalChangeMarkers: GoalChangeMarker[];
   stats: WeightSeriesStats | null;
   viewStartMs: number;
   viewEndMs: number;
@@ -117,6 +133,8 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
         doseAt: () => null,
         modeAtMs: () => 'weightloss',
         maintMarkers: [],
+        goalPeriods: [],
+        goalChangeMarkers: [],
         stats: null,
         viewStartMs: todayMs,
         viewEndMs: todayMs,
@@ -180,6 +198,20 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
 
     const maintMarkers = visibleMaintMarkers(gist.maintenanceHistory, viewStartMs, viewEndMs);
 
+    const goalPeriods = deriveGoalPeriods(gist.goalHistory, gist.goalLbs, gist.maintenanceDriftLbs, viewEndMs);
+    const goalChangeMarkers: GoalChangeMarker[] = goalPeriods
+      .slice(1)
+      .map((period, i) => {
+        const prev = goalPeriods[i];
+        return {
+          ms: period.startMs,
+          fromGoalLbs: prev.goalLbs,
+          toGoalLbs: period.goalLbs,
+          reached: wasGoalReachedByMs(allPoints, prev.goalLbs, period.startMs),
+        };
+      })
+      .filter((m) => m.ms >= viewStartMs && m.ms <= viewEndMs);
+
     const doseColorMap = new Map<number, string>();
     for (const p of points) {
       const dose = doseAt(p.ms);
@@ -211,6 +243,8 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
       doseAt,
       modeAtMs,
       maintMarkers,
+      goalPeriods,
+      goalChangeMarkers,
       stats: {
         startLbs,
         currentLbs,

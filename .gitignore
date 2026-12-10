@@ -18,6 +18,9 @@ dist-ssr
 /blob-report/
 /playwright/.cache/
 
+# watcher (its state file lives outside the repo, in ~/Library/Application Support/ — nothing to ignore for that)
+watcher/__pycache__/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

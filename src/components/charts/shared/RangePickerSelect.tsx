@@ -13,11 +13,16 @@ export interface RangePickerSelectProps {
 
 export function RangePickerSelect({ range }: RangePickerSelectProps) {
   return (
-    <>
+    // A single flex item (not a bare Fragment) so the optional date-range
+    // row below stacks inside this component's own box instead of becoming
+    // a sibling in whatever flex row renders it — otherwise that row's
+    // other children (e.g. the Graph/Table toggle) would get pushed out of
+    // place whenever "Date range…" is selected.
+    <div className="flex flex-col gap-1.5">
       <select
         value={range.days}
         onChange={(e) => range.setDays(Number(e.target.value))}
-        className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700"
+        className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 self-start"
       >
         {DATA_RANGE_OPTIONS.map((o) => (
           <option key={o.days} value={o.days}>
@@ -26,7 +31,7 @@ export function RangePickerSelect({ range }: RangePickerSelectProps) {
         ))}
       </select>
       {range.days === CUSTOM_RANGE_DAYS && (
-        <div className="basis-full flex items-center gap-1.5 mt-1.5 text-[11px]">
+        <div className="flex items-center gap-1.5 text-[11px]">
           <input
             type="date"
             value={range.customStart}
@@ -44,6 +49,6 @@ export function RangePickerSelect({ range }: RangePickerSelectProps) {
           />
         </div>
       )}
-    </>
+    </div>
   );
 }

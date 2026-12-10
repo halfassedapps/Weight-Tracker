@@ -293,11 +293,13 @@ export function Chart({
           relying on the Y-axis tick instead — confusing once a second,
           differently-labeled segment could be on screen at the same time). A
           sliver segment near the view's edge skips the label rather than
-          clipping it. Dash size is proportional to each segment's own
-          rendered width (clamped), not a fixed constant — a short segment
-          (e.g. a brief "today onward" sliver right after a mode toggle) would
-          otherwise only show a dash or two of a fixed-size pattern and read
-          as a nearly-solid line instead of dashed. */}
+          clipping it. Dash size only ever shrinks below the normal fixed
+          pattern, never grows past it — a short segment (e.g. a brief "today
+          onward" sliver right after a mode toggle) gets finer dashes so a
+          handful of cycles still fit, but any normal-length segment renders
+          at the same size it always has (capping it the other way, scaling
+          dashes UP for a long segment, made long stretches look like chunky
+          blocks instead of a fine dashed line — regression caught in review). */}
       {goalSegs.map((s, i) => {
         const x1 = xOf(s.start);
         const x2 = xOf(s.end);
@@ -308,10 +310,13 @@ export function Chart({
         const labelW = labelStr.length * labelFontSize * 0.62 + (labelStr.length - 1) * labelLetterSpacing;
         const MIN_LABEL_SEG_W = 70;
         const showLabel = x2 - x1 >= MIN_LABEL_SEG_W;
-        // ~10 dash+gap cycles across the segment, clamped so a very short
-        // segment doesn't shrink to an illegibly fine pattern and a very
-        // long one doesn't blow up into chunky dashes.
-        const dashUnit = Math.min(4, Math.max(0.35, (x2 - x1) / 20));
+        // Base cycle (dash+gap at the normal fixed size) is 4 units for the
+        // maintenance band's "2,2", 8 for weight-loss's "5,3". Below ~6
+        // cycles' worth of segment width, shrink the unit so that many still
+        // fit; at or above that, dashUnit clamps to 1 — byte-for-byte the
+        // original constant pattern.
+        const baseCycle = s.band ? 4 : 8;
+        const dashUnit = Math.min(1, Math.max(0.3, (x2 - x1) / (baseCycle * 6)));
         const dashArray = s.band ? `${2 * dashUnit},${2 * dashUnit}` : `${5 * dashUnit},${3 * dashUnit}`;
         return (
           <g key={`goal-${i}`}>

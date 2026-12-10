@@ -197,7 +197,7 @@ export function Chart({
   // also re-segmented at every goal-history change, so a legacy period
   // renders at its own goal/drift values instead of today's.
   const goalSegs = useMemo(() => {
-    const segs: { start: number; end: number; band: boolean; goalLbs: number; driftLbs: number; isCurrent: boolean }[] = [];
+    const segs: { start: number; end: number; band: boolean; goalLbs: number; driftLbs: number }[] = [];
     const STEP = 86400000;
     let cursor = viewStartMs;
     for (let ms = viewStartMs; ms <= viewEndMs; ms += STEP) {
@@ -207,7 +207,7 @@ export function Chart({
       if (last && last.band === band && last.goalLbs === period.goalLbs && last.driftLbs === period.maintenanceDriftLbs) {
         last.end = ms;
       } else {
-        segs.push({ start: cursor, end: ms, band, goalLbs: period.goalLbs, driftLbs: period.maintenanceDriftLbs, isCurrent: period.isCurrent });
+        segs.push({ start: cursor, end: ms, band, goalLbs: period.goalLbs, driftLbs: period.maintenanceDriftLbs });
       }
       cursor = ms;
     }
@@ -287,21 +287,32 @@ export function Chart({
         })}
 
       {/* Goal line (dashed, both modes), with an always-visible "weight loss
-          goal" / "maintenance goal" label centered on each long-enough
-          segment — ported from V1 (index.html:6588-6617). A sliver segment
-          near the view's edge skips the label rather than clipping it. A
-          legacy (non-current) segment appends its numeric value, since the
-          Y-axis tick only ever labels today's goal. */}
+          goal: X" / "maintenance goal: X" label centered on each long-enough
+          segment — ported from V1 (index.html:6588-6617), now always carrying
+          its numeric value (previously the current segment omitted it,
+          relying on the Y-axis tick instead — confusing once a second,
+          differently-labeled segment could be on screen at the same time). A
+          sliver segment near the view's edge skips the label rather than
+          clipping it. Dash size is proportional to each segment's own
+          rendered width (clamped), not a fixed constant — a short segment
+          (e.g. a brief "today onward" sliver right after a mode toggle) would
+          otherwise only show a dash or two of a fixed-size pattern and read
+          as a nearly-solid line instead of dashed. */}
       {goalSegs.map((s, i) => {
         const x1 = xOf(s.start);
         const x2 = xOf(s.end);
         const segGoalY = yOf(s.goalLbs);
-        const labelStr = `${s.band ? 'maintenance goal' : 'weight loss goal'}${s.isCurrent ? '' : `: ${s.goalLbs}`}`;
+        const labelStr = `${s.band ? 'maintenance goal' : 'weight loss goal'}: ${s.goalLbs}`;
         const labelFontSize = 6;
         const labelLetterSpacing = 0.2;
         const labelW = labelStr.length * labelFontSize * 0.62 + (labelStr.length - 1) * labelLetterSpacing;
         const MIN_LABEL_SEG_W = 70;
         const showLabel = x2 - x1 >= MIN_LABEL_SEG_W;
+        // ~10 dash+gap cycles across the segment, clamped so a very short
+        // segment doesn't shrink to an illegibly fine pattern and a very
+        // long one doesn't blow up into chunky dashes.
+        const dashUnit = Math.min(4, Math.max(0.35, (x2 - x1) / 20));
+        const dashArray = s.band ? `${2 * dashUnit},${2 * dashUnit}` : `${5 * dashUnit},${3 * dashUnit}`;
         return (
           <g key={`goal-${i}`}>
             <line
@@ -311,7 +322,7 @@ export function Chart({
               y2={segGoalY}
               stroke={s.band ? '#4a90d9' : '#34c759'}
               strokeWidth={s.band ? 1 : 1.5}
-              strokeDasharray={s.band ? '2,2' : '5,3'}
+              strokeDasharray={dashArray}
               opacity={s.band ? 0.5 : 0.55}
             />
             {showLabel && (

@@ -89,6 +89,11 @@ running outside the SVG, or outside the browser viewport entirely on a wide scre
 `vite.config.ts`'s `base` must match the GitHub Pages path this repo is actually served from, or every
 asset request 404s post-deploy.
 
+**Bump `package.json`'s `version` on every change that reaches `main`** (patch for a fix, minor for a
+feature) — in the same commit as the change, or the last commit before merging it in. This is unrelated
+to cache-busting (Vite's content-hashed asset filenames already handle that on their own); it exists so
+the deployed version is identifiable at a glance.
+
 ## Coding principles for this repo
 
 - **DRY, actively.** If you're about to write the third copy of some state/derivation/rendering

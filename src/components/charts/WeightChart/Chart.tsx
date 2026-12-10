@@ -310,14 +310,15 @@ export function Chart({
         const labelW = labelStr.length * labelFontSize * 0.62 + (labelStr.length - 1) * labelLetterSpacing;
         const MIN_LABEL_SEG_W = 70;
         const showLabel = x2 - x1 >= MIN_LABEL_SEG_W;
-        // Base cycle (dash+gap at the normal fixed size) is 2.4 units for the
-        // maintenance band's "1.2,1.2", 5 for weight-loss's "3,2". Below ~6
-        // cycles' worth of segment width, shrink the unit so that many still
-        // fit; at or above that, dashUnit clamps to 1 — the normal fixed
-        // pattern, tightened from the original 2,2 / 5,3 per user feedback.
-        const baseCycle = s.band ? 2.4 : 5;
+        // Same tight "1.2,1.2" cycle for both modes now — weight-loss used to
+        // run a looser "3,2" pattern, which looked visibly chunkier next to
+        // the maintenance band's dotted centerline (user feedback: match the
+        // band's spacing). Below ~6 cycles' worth of segment width, shrink
+        // the unit so several still fit; at or above that, dashUnit clamps
+        // to 1 — the normal fixed pattern.
+        const baseCycle = 2.4;
         const dashUnit = Math.min(1, Math.max(0.3, (x2 - x1) / (baseCycle * 6)));
-        const dashArray = s.band ? `${1.2 * dashUnit},${1.2 * dashUnit}` : `${3 * dashUnit},${2 * dashUnit}`;
+        const dashArray = `${1.2 * dashUnit},${1.2 * dashUnit}`;
         return (
           <g key={`goal-${i}`}>
             <line

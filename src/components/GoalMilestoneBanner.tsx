@@ -188,7 +188,7 @@ export function GoalMilestoneBanner() {
         </div>
         <div className="text-lg font-extrabold text-slate-900">{milestone.at === 0 ? 'Goal Reached!' : `${roundedBeyond} lbs Past Goal!`}</div>
         <div className="text-[13px] font-semibold mt-0.5" style={{ color: 'rgba(28,28,30,.65)' }}>
-          {milestone.tag} — {status.currentLbs.toFixed(1)} lbs now, goal was {gist.goalLbs}
+          {milestone.tag} — {status.currentLbs.toFixed(1)} lbs now, current goal {gist.goalLbs}
         </div>
         {isAdmin && (
           <button

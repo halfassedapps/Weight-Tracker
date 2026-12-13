@@ -119,6 +119,18 @@ function lbsAtMs(pts: { ms: number; lbs: number }[], ms: number): number {
   return pts[pts.length - 1].lbs;
 }
 
+/** Average of weigh-ins within `windowDays/2` of `ms` on either side — used
+ * for the "N days ago" anchor of the period-loss stat instead of a single
+ * interpolated point, so one noisy weigh-in right at the cutoff date doesn't
+ * swing the whole stat. Falls back to the interpolated point when the window
+ * has no logged weigh-ins (sparse data). */
+function avgLbsNear(pts: { ms: number; lbs: number }[], ms: number, windowDays: number): number {
+  const halfWindowMs = (windowDays / 2) * 86400000;
+  const inWindow = pts.filter((p) => Math.abs(p.ms - ms) <= halfWindowMs);
+  if (!inWindow.length) return lbsAtMs(pts, ms);
+  return inWindow.reduce((s, p) => s + p.lbs, 0) / inWindow.length;
+}
+
 export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePickerResult, controls: WeightChartControls): WeightSeries {
   return useMemo(() => {
     const todayMs = new Date().setHours(12, 0, 0, 0);
@@ -228,7 +240,10 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
     const pctBodyLost = (totalLost / startLbs) * 100;
     const pctToGoal = Math.min((totalLost / (startLbs - gist.goalLbs)) * 100, 100);
     const periodCutoffMs = controls.trendDays > 0 ? todayMs - controls.trendDays * 86400000 : 0;
-    const periodLoss = lbsAtMs(allPoints, periodCutoffMs) - currentLbs;
+    // A 5-day centered average around the cutoff date, not a single
+    // interpolated point — otherwise one noisy weigh-in right at the N-days-
+    // ago mark can swing the whole "weight loss" stat on its own.
+    const periodLoss = avgLbsNear(allPoints, periodCutoffMs, 5) - currentLbs;
     // Scoped to the Data range selector (`points`), not the lifetime series —
     // this is "what's my average weight over what I'm currently looking at,"
     // distinct from `currentLbs` (the single latest reading).

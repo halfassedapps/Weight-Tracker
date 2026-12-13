@@ -24,6 +24,11 @@ export interface WeightPoint {
   ms: number;
   lbs: number;
   date: string;
+  /** 7-day trailing moving average, lbs — same smoothing computeLogbook
+   * already does for the chart's trend math; used for the period-loss
+   * stat's historical anchor so a short-lived anomaly (e.g. a sick-day
+   * water-weight dip) doesn't swing the whole "N days ago" comparison. */
+  movAvg: number;
 }
 
 export interface DisplayPoint {
@@ -107,28 +112,19 @@ const TREND_PERIOD_PHRASE: Record<number, string> = {
   0: 'all time',
 };
 
-function lbsAtMs(pts: { ms: number; lbs: number }[], ms: number): number {
-  if (ms <= pts[0].ms) return pts[0].lbs;
-  if (ms >= pts[pts.length - 1].ms) return pts[pts.length - 1].lbs;
+/** Linearly interpolates whatever `value` extracts (raw lbs, or a smoothed
+ * field like movAvg) between the two points straddling `ms`. `pts` must be
+ * sorted ascending by `ms`. */
+function interpolateAtMs<T extends { ms: number }>(pts: T[], ms: number, value: (p: T) => number): number {
+  if (ms <= pts[0].ms) return value(pts[0]);
+  if (ms >= pts[pts.length - 1].ms) return value(pts[pts.length - 1]);
   for (let i = 0; i < pts.length - 1; i++) {
     if (ms >= pts[i].ms && ms <= pts[i + 1].ms) {
       const f = (ms - pts[i].ms) / (pts[i + 1].ms - pts[i].ms);
-      return pts[i].lbs + (pts[i + 1].lbs - pts[i].lbs) * f;
+      return value(pts[i]) + (value(pts[i + 1]) - value(pts[i])) * f;
     }
   }
-  return pts[pts.length - 1].lbs;
-}
-
-/** Average of weigh-ins within `windowDays/2` of `ms` on either side — used
- * for the "N days ago" anchor of the period-loss stat instead of a single
- * interpolated point, so one noisy weigh-in right at the cutoff date doesn't
- * swing the whole stat. Falls back to the interpolated point when the window
- * has no logged weigh-ins (sparse data). */
-function avgLbsNear(pts: { ms: number; lbs: number }[], ms: number, windowDays: number): number {
-  const halfWindowMs = (windowDays / 2) * 86400000;
-  const inWindow = pts.filter((p) => Math.abs(p.ms - ms) <= halfWindowMs);
-  if (!inWindow.length) return lbsAtMs(pts, ms);
-  return inWindow.reduce((s, p) => s + p.lbs, 0) / inWindow.length;
+  return value(pts[pts.length - 1]);
 }
 
 export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePickerResult, controls: WeightChartControls): WeightSeries {
@@ -159,6 +155,7 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
       ms: new Date(`${r.date}T12:00:00`).getTime(),
       lbs: r.lbs,
       date: r.date,
+      movAvg: r.movAvg,
     }));
     // Lifetime first point — the regression's origin and the Starting-weight
     // stat both anchor here regardless of the Data range selector, same as
@@ -240,10 +237,15 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
     const pctBodyLost = (totalLost / startLbs) * 100;
     const pctToGoal = Math.min((totalLost / (startLbs - gist.goalLbs)) * 100, 100);
     const periodCutoffMs = controls.trendDays > 0 ? todayMs - controls.trendDays * 86400000 : 0;
-    // A 5-day centered average around the cutoff date, not a single
-    // interpolated point — otherwise one noisy weigh-in right at the N-days-
-    // ago mark can swing the whole "weight loss" stat on its own.
-    const periodLoss = avgLbsNear(allPoints, periodCutoffMs, 5) - currentLbs;
+    // Both anchors use the 7-day trailing movAvg (same smoothing
+    // computeLogbook already does for the chart's own trend math), not a
+    // single reading on either side — a short-lived anomaly (a sick-day
+    // water-weight dip, a bad scale read) right at "today" or right at the
+    // N-days-ago cutoff would otherwise swing this stat on its own. A
+    // 5-day centered average was tried first but a dip wide enough (several
+    // days, as a real illness can be) still skewed it; the 7-day trailing
+    // average already used elsewhere in the app handles that case too.
+    const periodLoss = interpolateAtMs(allPoints, periodCutoffMs, (p) => p.movAvg) - allPoints[allPoints.length - 1].movAvg;
     // Scoped to the Data range selector (`points`), not the lifetime series —
     // this is "what's my average weight over what I'm currently looking at,"
     // distinct from `currentLbs` (the single latest reading).

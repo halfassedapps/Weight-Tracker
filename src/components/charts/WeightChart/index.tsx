@@ -355,10 +355,12 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
           </select>
         </span>
         <TrendLinesMenu checked={trendModes} onChange={setTrendModes} />
-        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 cursor-pointer">
-          <input type="checkbox" checked={showInjections} onChange={(e) => setShowInjections(e.target.checked)} className="accent-blue-600" />
-          Show injection data
-        </label>
+        {!forceViewOnly && (
+          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 cursor-pointer">
+            <input type="checkbox" checked={showInjections} onChange={(e) => setShowInjections(e.target.checked)} className="accent-blue-600" />
+            Show injection data
+          </label>
+        )}
         {gist.weightAnnotations.length > 0 && (
           <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 cursor-pointer">
             <input type="checkbox" checked={showAnnotations} onChange={(e) => setShowAnnotations(e.target.checked)} className="accent-blue-600" />

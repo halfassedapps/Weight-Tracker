@@ -96,11 +96,11 @@ export function SyringeGraphic({ doseMg, concentration = 12.5, color = '#4a90d9'
           const cx = Math.min(Math.max(bx + fillW / 2, bx + 20), bx + bw - 20);
           return (
             <>
-              <text x={cx} y={by + bh + 18} textAnchor="middle" fontSize={11.5} fontWeight={700} fill={color}>
-                {units} units
+              <text x={cx} y={by + bh + 19} textAnchor="middle" fontSize={13.5} fontWeight={800} fill={color}>
+                {doseMg} mg
               </text>
-              <text x={cx} y={by + bh + 30} textAnchor="middle" fontSize={8.5} fill={color} opacity={0.7}>
-                {ml} mL
+              <text x={cx} y={by + bh + 31} textAnchor="middle" fontSize={8.5} fill={color} opacity={0.7}>
+                = {units} units · {ml} mL
               </text>
             </>
           );

@@ -168,6 +168,20 @@ export function ProteinChart({
           <line key={m.ms} x1={xOf(m.ms)} y1={PAD.t} x2={xOf(m.ms)} y2={yBaseline} stroke="#8e8e93" strokeWidth={1.3} strokeDasharray="2,2" opacity={0.7} />
         ))}
 
+        {/* The suggested line jumps at a maintenance toggle (the mode switch
+            changes which g/kg ratio applies, which usually outweighs a few
+            weeks of weight change) — label the new ratio right at the
+            transition so that jump reads as explained, not as a glitch. */}
+        {maintMarkers.map((m) => {
+          const newRatio = m.action === 'start' ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss;
+          const mx = Math.max(PAD.l + 10, Math.min(xOf(m.ms), PAD.l + CW - 10));
+          return (
+            <text key={`mr-${m.ms}`} x={mx} y={PAD.t - 2.5} textAnchor="middle" fontSize={4.5} fontWeight={600} fill="#2a78d6">
+              {newRatio} g/kg
+            </text>
+          );
+        })}
+
         {pts.map(
           (p) =>
             p.target != null && (

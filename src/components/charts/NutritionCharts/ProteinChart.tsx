@@ -5,13 +5,21 @@ import { useState } from 'react';
 import { ChartLegendSwatch } from '../shared/ChartLegendSwatch';
 import { Stat } from '../shared/Stat';
 import { TodayMarker } from '../shared/TodayMarker';
-import { maintToggleLabel, visibleMaintMarkers } from '../../../lib/domain/maintenance';
+import { deriveMaintenanceState, maintToggleLabel, visibleMaintMarkers } from '../../../lib/domain/maintenance';
 import { avg } from '../../../lib/domain/math';
 import { roundedBarPath } from '../../../lib/domain/format';
 import { msToLocalDate } from '../../../lib/domain/csv';
 import { NET_TIER_COLOR, proteinTier, targetActiveAt, type NetTier } from '../../../lib/domain/tdee';
 import type { DatedTarget, MaintenanceHistoryEntry } from '../../../lib/gist/types';
 import type { CalorieDayPoint } from './useNutritionWindow';
+
+const LBS_PER_KG = 2.20462;
+
+// Rough sports-nutrition rule of thumb, not a prescription: ~1.8 g/kg while
+// actively losing weight (muscle preservation under a calorie deficit calls
+// for more), ~1.2 g/kg at maintenance. Purely a "suggested" starting point
+// the user can override — never applied automatically.
+const PROTEIN_G_PER_KG = { weightloss: 1.8, maintenance: 1.2 } as const;
 
 const VW = 360;
 const VH = 110;
@@ -26,8 +34,10 @@ interface ProteinChartProps {
   todayMs: number;
   proteinTargets: DatedTarget[];
   isAdmin: boolean;
-  onSaveProteinTarget: (n: number) => Promise<boolean>;
+  onSaveProteinTarget: (n: number, dateStr: string) => Promise<boolean>;
   maintenanceHistory: MaintenanceHistoryEntry[];
+  /** 7-day trailing average, lbs — drives the suggested-floor hint while editing. */
+  currentWeightLbs: number | null;
 }
 
 interface Pt extends CalorieDayPoint {
@@ -39,10 +49,21 @@ interface TipState extends Pt {
   maint: 'start' | 'stop' | null;
 }
 
-export function ProteinChart({ periodDaily, visStartMs, visEndMs, todayMs, proteinTargets, isAdmin, onSaveProteinTarget, maintenanceHistory }: ProteinChartProps) {
+export function ProteinChart({
+  periodDaily,
+  visStartMs,
+  visEndMs,
+  todayMs,
+  proteinTargets,
+  isAdmin,
+  onSaveProteinTarget,
+  maintenanceHistory,
+  currentWeightLbs,
+}: ProteinChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
   const [editing, setEditing] = useState(false);
   const [draftTarget, setDraftTarget] = useState('');
+  const [draftDate, setDraftDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState('');
 
@@ -66,8 +87,15 @@ export function ProteinChart({ periodDaily, visStartMs, visEndMs, todayMs, prote
   const todayStr = msToLocalDate(Date.now());
   const currentTarget = targetActiveAt(proteinTargets, todayStr);
 
+  const { maintenanceMode } = deriveMaintenanceState(maintenanceHistory, todayMs);
+  const suggestedFloor =
+    currentWeightLbs != null
+      ? Math.round((currentWeightLbs / LBS_PER_KG) * (maintenanceMode ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss))
+      : null;
+
   const startEdit = () => {
     setDraftTarget(String(currentTarget ?? 171));
+    setDraftDate(todayStr);
     setEditing(true);
     setSaveErr('');
   };
@@ -77,9 +105,13 @@ export function ProteinChart({ periodDaily, visStartMs, visEndMs, todayMs, prote
       setSaveErr('Enter a valid number');
       return;
     }
+    if (!draftDate) {
+      setSaveErr('Pick a date');
+      return;
+    }
     setSaving(true);
     setSaveErr('');
-    const ok = await onSaveProteinTarget(n);
+    const ok = await onSaveProteinTarget(n, draftDate);
     setSaving(false);
     if (ok) setEditing(false);
     else setSaveErr("Couldn't save — try again.");
@@ -211,6 +243,13 @@ export function ProteinChart({ periodDaily, visStartMs, visEndMs, todayMs, prote
               onChange={(e) => setDraftTarget(e.target.value)}
               className="w-[68px] text-xs px-1.5 py-1 rounded-md border border-slate-300"
             />
+            <span className="text-[11px] text-slate-400">effective</span>
+            <input
+              type="date"
+              value={draftDate}
+              onChange={(e) => setDraftDate(e.target.value)}
+              className="text-xs px-1.5 py-1 rounded-md border border-slate-300"
+            />
             <button
               type="button"
               onClick={saveTarget}
@@ -231,6 +270,15 @@ export function ProteinChart({ periodDaily, visStartMs, visEndMs, todayMs, prote
               Cancel
             </button>
             {saveErr && <span className="text-[11px] text-red-500">{saveErr}</span>}
+            {suggestedFloor != null && (
+              <div className="basis-full text-[10.5px] text-slate-400">
+                Suggested: {suggestedFloor}g ({maintenanceMode ? 'maintenance' : 'weight loss'} •{' '}
+                {(currentWeightLbs! / LBS_PER_KG).toFixed(1)} kg × {maintenanceMode ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss} g/kg){' '}
+                <button type="button" onClick={() => setDraftTarget(String(suggestedFloor))} className="font-semibold text-blue-600">
+                  Use
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

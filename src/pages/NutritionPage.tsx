@@ -28,20 +28,27 @@ export function NutritionPage() {
   if (error) return <p className="p-6 text-center text-sm text-red-600">Failed to load: {(error as Error).message}</p>;
   if (!gist) return null;
 
-  // Shared by saveCalorieTarget/saveProteinTarget below — both set today's
-  // dated target, deduped by date, same convention every dated-history field
-  // in this app uses.
-  const saveDatedTarget = async (field: 'calorieTargets' | 'proteinTargets', n: number): Promise<boolean> => {
-    const todayStr = msToLocalDate(Date.now());
+  // Shared by saveCalorieTarget/saveProteinTarget below — dated target,
+  // deduped by date, same convention every dated-history field in this app
+  // uses. Defaults to today when no date is given (calorie target editing
+  // doesn't offer backdating, only protein does).
+  const saveDatedTarget = async (field: 'calorieTargets' | 'proteinTargets', n: number, dateStr: string = msToLocalDate(Date.now())): Promise<boolean> => {
     try {
-      await gistWrite.mutateAsync((current) => ({ ...current, [field]: upsertDatedTarget(current[field], todayStr, n) }));
+      await gistWrite.mutateAsync((current) => ({ ...current, [field]: upsertDatedTarget(current[field], dateStr, n) }));
       return true;
     } catch {
       return false;
     }
   };
   const saveCalorieTarget = (n: number) => saveDatedTarget('calorieTargets', n);
-  const saveProteinTarget = (n: number) => saveDatedTarget('proteinTargets', n);
+  const saveProteinTarget = (n: number, dateStr: string) => saveDatedTarget('proteinTargets', n, dateStr);
+
+  // For the protein floor's "suggested value" hint — the 7-day trailing
+  // average, not the latest single weigh-in, so one noisy scale read doesn't
+  // skew the suggestion (same anti-noise reasoning as the Weight tab's
+  // period-loss stat).
+  const logbookRows = computeLogbook(gist.entries);
+  const currentWeightLbs = logbookRows.length ? logbookRows[0].movAvg : null;
 
   return (
     <div className="px-3 py-4 flex flex-col gap-2.5">
@@ -74,7 +81,7 @@ export function NutritionPage() {
               visStartMs={win.visStartMs}
               visEndMs={win.visEndMs}
               todayMs={win.todayMs}
-              logbookRows={computeLogbook(gist.entries)}
+              logbookRows={logbookRows}
               calorieTargets={gist.calorieTargets}
               intervalsCalories={gist.intervalsActivities?.calMap}
               maintenanceHistory={gist.maintenanceHistory}
@@ -91,6 +98,7 @@ export function NutritionPage() {
               isAdmin={isAdmin}
               onSaveProteinTarget={saveProteinTarget}
               maintenanceHistory={gist.maintenanceHistory}
+              currentWeightLbs={currentWeightLbs}
             />
           </Card>
         </>

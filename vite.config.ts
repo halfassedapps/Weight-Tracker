@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
@@ -13,6 +13,29 @@ function gitShortSha(): string {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
   } catch {
     return 'dev'
+  }
+}
+
+// GitHub Pages serves index.html with cache-control: max-age=600, and
+// browsers/PWA-shortcut webviews can hold onto a cached copy (plus whatever
+// hashed JS it references) well past that — a user can be looking at a
+// build from several deploys ago with no visible sign anything is wrong.
+// Same fix V1 already shipped for this exact bug (see commit 35279b4 there):
+// bake this build's commit into index.html's own markup, emit a version.json
+// alongside it, and have an inline <head> script fetch that JSON with
+// `cache: 'no-store'` on every load — if it disagrees with the commit baked
+// into the page just loaded, the page is stale, so force a cache-busting
+// reload. version.json's own fetch bypasses HTTP cache entirely, so this
+// check always reflects what's actually deployed, not another cached copy.
+function versionCheckPlugin(version: string, commit: string): Plugin {
+  return {
+    name: 'version-check',
+    transformIndexHtml(html) {
+      return html.replaceAll('__BUILD_COMMIT__', commit)
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version, commit }) })
+    },
   }
 }
 
@@ -31,7 +54,7 @@ export default defineConfig({
   // this same subpath locally too, which is intentional consistency, not
   // a side effect.
   base: '/Weight-Tracker/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), versionCheckPlugin(appVersion, gitShortSha())],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_COMMIT__: JSON.stringify(gitShortSha()),

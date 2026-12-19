@@ -6,6 +6,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Weight Tracker V2</title>
     <script type="text/javascript">
+      // Detects a stale cached copy of this page (see vite.config.ts's
+      // versionCheckPlugin for why) and force-reloads past the cache once.
+      // The placeholder below is replaced with the real short SHA at build
+      // time; left as-is, this is an unbuilt/dev load, so skip the check.
+      (function () {
+        var BUILD_COMMIT = '__BUILD_COMMIT__';
+        if (BUILD_COMMIT.indexOf('BUILD_COMMIT') !== -1) return;
+        fetch('/Weight-Tracker/version.json', { cache: 'no-store' })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (v) {
+            if (v && v.commit && v.commit !== BUILD_COMMIT) {
+              var url = new URL(window.location.href);
+              url.searchParams.set('_cb', Date.now().toString());
+              window.location.replace(url.toString());
+            }
+          })
+          .catch(function () {});
+      })();
+    </script>
+    <script type="text/javascript">
       // Counterpart to public/404.html's redirect — decodes the stashed path
       // back into a real URL via history.replaceState before React Router
       // mounts, so a direct load of e.g. /dosing ends up on the right route

@@ -16,11 +16,13 @@ import type { CalorieDayPoint } from './useNutritionWindow';
 
 const LBS_PER_KG = 2.20462;
 
-// Rough sports-nutrition rule of thumb, not a prescription: ~1.8 g/kg while
-// actively losing weight (muscle preservation under a calorie deficit calls
-// for more), ~1.2 g/kg at maintenance. Purely a "suggested" starting point
-// the user can override — never applied automatically.
-const PROTEIN_G_PER_KG = { weightloss: 1.8, maintenance: 1.2 } as const;
+// Both numbers are the user's own, from a prior conversation about their
+// protein needs: ~1.8 g/kg ("target") while actively losing weight, ~1.6
+// g/kg ("floor") at maintenance — not a wider floor/target/ceiling range,
+// since this feature only ever shows one suggested value. Purely a
+// "suggested" starting point the user can override — never applied
+// automatically.
+const PROTEIN_G_PER_KG = { weightloss: 1.8, maintenance: 1.6 } as const;
 
 const VW = 360;
 const VH = 110;

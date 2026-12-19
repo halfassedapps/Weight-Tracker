@@ -43,12 +43,13 @@ export function NutritionPage() {
   const saveCalorieTarget = (n: number) => saveDatedTarget('calorieTargets', n);
   const saveProteinTarget = (n: number, dateStr: string) => saveDatedTarget('proteinTargets', n, dateStr);
 
-  // For the protein floor's "suggested value" hint — the 7-day trailing
-  // average, not the latest single weigh-in, so one noisy scale read doesn't
-  // skew the suggestion (same anti-noise reasoning as the Weight tab's
-  // period-loss stat).
+  // For the protein floor's suggested-value markers (both the historical
+  // per-day bar markers and the "current" hint while editing) — the 7-day
+  // trailing average at each date, not raw single weigh-ins, so one noisy
+  // scale read doesn't skew the suggestion (same anti-noise reasoning as the
+  // Weight tab's period-loss stat). Ascending by ms for lbsAtMs to interpolate.
   const logbookRows = computeLogbook(gist.entries);
-  const currentWeightLbs = logbookRows.length ? logbookRows[0].movAvg : null;
+  const weightPts = [...logbookRows].reverse().map((r) => ({ ms: new Date(`${r.date}T12:00:00`).getTime(), lbs: r.movAvg }));
 
   return (
     <div className="px-3 py-4 flex flex-col gap-2.5">
@@ -98,7 +99,7 @@ export function NutritionPage() {
               isAdmin={isAdmin}
               onSaveProteinTarget={saveProteinTarget}
               maintenanceHistory={gist.maintenanceHistory}
-              currentWeightLbs={currentWeightLbs}
+              weightPts={weightPts}
             />
           </Card>
         </>

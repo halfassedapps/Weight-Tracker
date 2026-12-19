@@ -10,6 +10,7 @@ import { avg } from '../../../lib/domain/math';
 import { roundedBarPath } from '../../../lib/domain/format';
 import { msToLocalDate } from '../../../lib/domain/csv';
 import { NET_TIER_COLOR, proteinTier, targetActiveAt, type NetTier } from '../../../lib/domain/tdee';
+import { lbsAtMs, type WeighInPoint } from '../../../lib/domain/weightSeries';
 import type { DatedTarget, MaintenanceHistoryEntry } from '../../../lib/gist/types';
 import type { CalorieDayPoint } from './useNutritionWindow';
 
@@ -36,13 +37,18 @@ interface ProteinChartProps {
   isAdmin: boolean;
   onSaveProteinTarget: (n: number, dateStr: string) => Promise<boolean>;
   maintenanceHistory: MaintenanceHistoryEntry[];
-  /** 7-day trailing average, lbs — drives the suggested-floor hint while editing. */
-  currentWeightLbs: number | null;
+  /** 7-day trailing average per date, ascending by ms — drives the per-bar
+   * suggested-floor markers and the edit-box hint. */
+  weightPts: WeighInPoint[];
 }
 
 interface Pt extends CalorieDayPoint {
   target: number | null;
   tier: NetTier | null;
+  /** Weight/mode-based suggested floor for this specific date — distinct
+   * from `target`, which is whatever floor the user actually had recorded
+   * then. Null when there's no weight data to base it on. */
+  suggested: number | null;
 }
 
 interface TipState extends Pt {
@@ -58,7 +64,7 @@ export function ProteinChart({
   isAdmin,
   onSaveProteinTarget,
   maintenanceHistory,
-  currentWeightLbs,
+  weightPts,
 }: ProteinChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
   const [editing, setEditing] = useState(false);
@@ -67,13 +73,24 @@ export function ProteinChart({
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState('');
 
+  const { maintenanceMode, maintenancePeriods } = deriveMaintenanceState(maintenanceHistory, todayMs);
+  // Weight/mode-based suggested floor at an arbitrary date — mode is looked
+  // up historically (was this date inside a maintenance period?), not just
+  // today's mode, so past days get the ratio that was actually active then.
+  const suggestedAt = (ms: number): number | null => {
+    const w = lbsAtMs(weightPts, ms);
+    if (w == null) return null;
+    const inMaintenance = maintenancePeriods.some((p) => ms >= p.startMs && ms <= p.endMs);
+    return Math.round((w / LBS_PER_KG) * (inMaintenance ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss));
+  };
+
   const pts: Pt[] = periodDaily.map((d) => {
     const target = targetActiveAt(proteinTargets, d.date);
     const value = d.Protein || 0;
-    return { ...d, target, tier: proteinTier(value, target) };
+    return { ...d, target, tier: proteinTier(value, target), suggested: suggestedAt(d.ms) };
   });
 
-  const maxVal = Math.max(...pts.map((p) => Math.max(p.Protein || 0, p.target || 0)), 20) * 1.15;
+  const maxVal = Math.max(...pts.map((p) => Math.max(p.Protein || 0, p.target || 0, p.suggested || 0)), 20) * 1.15;
   const xOf = (ms: number) => PAD.l + ((ms - visStartMs) / (visEndMs - visStartMs)) * CW;
   const yOf = (v: number) => PAD.t + CH - (v / maxVal) * CH;
   const yBaseline = PAD.t + CH;
@@ -86,12 +103,8 @@ export function ProteinChart({
 
   const todayStr = msToLocalDate(Date.now());
   const currentTarget = targetActiveAt(proteinTargets, todayStr);
-
-  const { maintenanceMode } = deriveMaintenanceState(maintenanceHistory, todayMs);
-  const suggestedFloor =
-    currentWeightLbs != null
-      ? Math.round((currentWeightLbs / LBS_PER_KG) * (maintenanceMode ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss))
-      : null;
+  const suggestedFloor = suggestedAt(todayMs);
+  const currentWeightLbs = lbsAtMs(weightPts, todayMs);
 
   const startEdit = () => {
     setDraftTarget(String(currentTarget ?? 171));
@@ -172,6 +185,27 @@ export function ProteinChart({
             ),
         )}
 
+        {/* Weight/mode-based suggested floor for that date — a lighter
+            dashed tick distinct from the solid black "actually recorded"
+            floor tick above, so the two can be compared per day. */}
+        {pts.map(
+          (p) =>
+            p.suggested != null && (
+              <line
+                key={`s-${p.date}`}
+                x1={xOf(p.ms) - barW * 0.7}
+                x2={xOf(p.ms) + barW * 0.7}
+                y1={yOf(p.suggested)}
+                y2={yOf(p.suggested)}
+                stroke="#2a78d6"
+                strokeWidth={1}
+                strokeDasharray="1.5,1"
+                strokeLinecap="round"
+                opacity={0.65}
+              />
+            ),
+        )}
+
         {pts
           .filter((_, i) => i % Math.max(1, Math.floor(pts.length / 4)) === 0)
           .map((p) => (
@@ -184,7 +218,7 @@ export function ProteinChart({
           (() => {
             const maintLabel = maintToggleLabel(tip.maint);
             const TW = maintLabel ? 102 : 58;
-            const TH = 24 + (maintLabel ? 9 : 0);
+            const TH = 30 + (maintLabel ? 9 : 0);
             const tx = Math.max(PAD.l, Math.min(xOf(tip.ms) - TW / 2, PAD.l + CW - TW));
             const ty = PAD.t + 2;
             return (
@@ -200,6 +234,11 @@ export function ProteinChart({
                 {tip.target != null && (
                   <text x={tx + TW / 2} y={ty + 22} textAnchor="middle" fontSize={4} fill="#aeaeb2">
                     of {tip.target}g floor
+                  </text>
+                )}
+                {tip.suggested != null && (
+                  <text x={tx + TW / 2} y={ty + 28} textAnchor="middle" fontSize={4} fill="#6ba9e8">
+                    suggested {tip.suggested}g
                   </text>
                 )}
                 {maintLabel && (
@@ -221,6 +260,7 @@ export function ProteinChart({
         <ChartLegendSwatch color={NET_TIER_COLOR.good} label="At floor" thick />
         <ChartLegendSwatch color={NET_TIER_COLOR.ok} label="Close (85–99%)" thick />
         <ChartLegendSwatch color={NET_TIER_COLOR.bad} label="Short (<85%)" thick />
+        <ChartLegendSwatch color="#2a78d6" label="Suggested (weight/mode)" dashed thick />
         {maintMarkers.length > 0 && <ChartLegendSwatch color="#8e8e93" label="Maintenance toggle" dashed thick />}
       </div>
 

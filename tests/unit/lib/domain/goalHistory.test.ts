@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   GOAL_HISTORY_SENTINEL_DATE,
+  buildGoalSegments,
   deriveGoalPeriods,
+  goalPeriodAt,
   seedGoalHistoryIfEmpty,
   upsertGoalHistoryEntry,
   wasGoalReachedByMs,
 } from '../../../../src/lib/domain/goalHistory';
+
+const DAY_MS = 86400000;
+const atNoon = (dateStr: string) => new Date(`${dateStr}T12:00:00`).getTime();
 
 describe('upsertGoalHistoryEntry', () => {
   it('appends a new date', () => {
@@ -96,5 +101,84 @@ describe('wasGoalReachedByMs', () => {
 
   it('is false with no data at or before the cutoff', () => {
     expect(wasGoalReachedByMs(rows, 999, base - day)).toBe(false);
+  });
+});
+
+describe('goalPeriodAt', () => {
+  const viewEndMs = atNoon('2026-06-01');
+
+  it("attributes a period's own boundary day to itself, not the prior period", () => {
+    // Regression: two adjacent periods share an instant (one's endMs equals
+    // the next's startMs) — a two-sided startMs/endMs range match made that
+    // instant match *both* periods, and picked the earlier one, so a new
+    // period never actually took effect until the day after its own
+    // stated start.
+    const periods = deriveGoalPeriods(
+      [
+        { date: '2026-12-10', goalLbs: 165, maintenanceDriftLbs: 2 },
+        { date: '2026-12-11', goalLbs: 150, maintenanceDriftLbs: 2 },
+      ],
+      150,
+      2,
+      viewEndMs,
+    );
+    expect(goalPeriodAt(periods, atNoon('2026-12-09')).goalLbs).toBe(165);
+    expect(goalPeriodAt(periods, atNoon('2026-12-10')).goalLbs).toBe(165);
+    expect(goalPeriodAt(periods, atNoon('2026-12-11')).goalLbs).toBe(150);
+    expect(goalPeriodAt(periods, atNoon('2026-12-12')).goalLbs).toBe(150);
+  });
+
+  it('falls back to the first period for a ms before any period starts', () => {
+    const periods = deriveGoalPeriods([{ date: '2026-01-01', goalLbs: 165, maintenanceDriftLbs: 2 }], 165, 2, viewEndMs);
+    expect(goalPeriodAt(periods, atNoon('2025-01-01')).goalLbs).toBe(165);
+  });
+});
+
+describe('buildGoalSegments', () => {
+  const alwaysWeightLoss = () => 'weightloss' as const;
+
+  it("a single-day correction (edited again the next day) still gets its own segment, not swallowed by the day before it", () => {
+    // Exact user-reported bug: goal set effective 12/10, then corrected the
+    // next day to take effect 12/11 instead — the 12/10 line used to bleed
+    // into 12/10 and the 12/11 value's segment was squashed to nothing.
+    const viewStartMs = atNoon('2026-12-08');
+    const viewEndMs = atNoon('2026-12-13');
+    const periods = deriveGoalPeriods(
+      [
+        { date: GOAL_HISTORY_SENTINEL_DATE, goalLbs: 170, maintenanceDriftLbs: 2 },
+        { date: '2026-12-10', goalLbs: 165, maintenanceDriftLbs: 2 },
+        { date: '2026-12-11', goalLbs: 150, maintenanceDriftLbs: 2 },
+      ],
+      150,
+      2,
+      viewEndMs,
+    );
+    const segs = buildGoalSegments(viewStartMs, viewEndMs, alwaysWeightLoss, periods);
+
+    expect(segs.find((s) => s.start <= atNoon('2026-12-09') && s.end >= atNoon('2026-12-09'))?.goalLbs).toBe(170);
+    const dec10Seg = segs.find((s) => s.start <= atNoon('2026-12-10') && s.end >= atNoon('2026-12-10'));
+    expect(dec10Seg?.goalLbs).toBe(165);
+    expect(dec10Seg?.start).toBe(atNoon('2026-12-10'));
+    const dec11Seg = segs.find((s) => s.start <= atNoon('2026-12-11') && s.end >= atNoon('2026-12-11'));
+    expect(dec11Seg?.goalLbs).toBe(150);
+    expect(dec11Seg?.start).toBe(atNoon('2026-12-11'));
+  });
+
+  it('a new segment starts exactly on its transition day, not the day before', () => {
+    const viewStartMs = atNoon('2026-01-01');
+    const viewEndMs = atNoon('2026-01-10');
+    const periods = deriveGoalPeriods(
+      [
+        { date: GOAL_HISTORY_SENTINEL_DATE, goalLbs: 150, maintenanceDriftLbs: 2 },
+        { date: '2026-01-05', goalLbs: 160, maintenanceDriftLbs: 2 },
+      ],
+      160,
+      2,
+      viewEndMs,
+    );
+    const segs = buildGoalSegments(viewStartMs, viewEndMs, alwaysWeightLoss, periods);
+    expect(segs).toHaveLength(2);
+    expect(segs[0]).toMatchObject({ start: viewStartMs, end: atNoon('2026-01-04'), goalLbs: 150 });
+    expect(segs[1]).toMatchObject({ start: atNoon('2026-01-05'), end: viewEndMs, goalLbs: 160 });
   });
 });

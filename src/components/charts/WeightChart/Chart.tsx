@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type RefObject } from 'react';
 import { lbsAtMs } from '../../../lib/domain/weightSeries';
 import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
+import { buildGoalSegments, goalPeriodAt } from '../../../lib/domain/goalHistory';
 import { TodayMarker } from '../shared/TodayMarker';
 import type { WeightAnnotation } from '../../../lib/gist/types';
 import type { GoalChangeMarker, WeightSeries } from './useWeightSeries';
@@ -187,33 +188,16 @@ export function Chart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hideInjections, doseChanges, points, viewStartMs, viewEndMs]);
 
-  // Which goal/drift value applied at a given date — defaults to the last
-  // (current) period if somehow none match (shouldn't happen: goalPeriods
-  // always covers -Infinity..viewEndMs with no gaps).
-  const goalPeriodAt = (ms: number) => goalPeriods.find((p) => ms >= p.startMs && ms <= p.endMs) ?? goalPeriods[goalPeriods.length - 1];
-
   // Goal-line segmentation: a plain dashed line while in weight-loss mode, a
   // shaded ± band with a dashed centerline while in maintenance mode — now
   // also re-segmented at every goal-history change, so a legacy period
-  // renders at its own goal/drift values instead of today's.
-  const goalSegs = useMemo(() => {
-    const segs: { start: number; end: number; band: boolean; goalLbs: number; driftLbs: number }[] = [];
-    const STEP = 86400000;
-    let cursor = viewStartMs;
-    for (let ms = viewStartMs; ms <= viewEndMs; ms += STEP) {
-      const band = modeAtMs(ms) === 'maintenance';
-      const period = goalPeriodAt(ms);
-      const last = segs[segs.length - 1];
-      if (last && last.band === band && last.goalLbs === period.goalLbs && last.driftLbs === period.maintenanceDriftLbs) {
-        last.end = ms;
-      } else {
-        segs.push({ start: cursor, end: ms, band, goalLbs: period.goalLbs, driftLbs: period.maintenanceDriftLbs });
-      }
-      cursor = ms;
-    }
-    return segs;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewStartMs, viewEndMs, modeAtMs, goalPeriods]);
+  // renders at its own goal/drift values instead of today's. See
+  // lib/domain/goalHistory.ts for why this is two pure, unit-tested
+  // functions rather than inline logic — both hid a one-day-off-by-one bug.
+  const goalSegs = useMemo(
+    () => buildGoalSegments(viewStartMs, viewEndMs, modeAtMs, goalPeriods),
+    [viewStartMs, viewEndMs, modeAtMs, goalPeriods],
+  );
 
   const yTicks = useMemo(() => {
     const ticks: number[] = [];
@@ -520,7 +504,7 @@ export function Chart({
           // The period active at the hovered date, not the global current
           // goal — so scrubbing back into a legacy period reports that
           // period's own goal, same as modeAtMs already does for band/line.
-          const hoveredPeriod = goalPeriodAt(tip.ms);
+          const hoveredPeriod = goalPeriodAt(goalPeriods, tip.ms);
           const modeLabel =
             modeAtMs(tip.ms) === 'maintenance'
               ? `maintenance goal: ${hoveredPeriod.goalLbs - hoveredPeriod.maintenanceDriftLbs}–${hoveredPeriod.goalLbs + hoveredPeriod.maintenanceDriftLbs} lbs`

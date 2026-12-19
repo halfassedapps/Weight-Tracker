@@ -60,6 +60,61 @@ export function deriveGoalPeriods(history: GoalHistoryEntry[], currentGoalLbs: n
   });
 }
 
+/** Which period applies at a given ms — the *last* period whose startMs is
+ * <= ms, not a two-sided startMs/endMs range match. Two adjacent periods
+ * always share a boundary point (one's endMs equals the next's startMs);
+ * matching both ends inclusively made that shared instant ambiguous, and
+ * `.find()`'s array-order tiebreak silently favored the *earlier* period —
+ * so a period's own value never actually took effect until the day *after*
+ * its stated startMs. Most visible with two goal edits on adjacent days
+ * (e.g. corrected from "effective 12/10" to "effective 12/11"): the first
+ * edit's one-day period got attributed entirely to the day before it, and
+ * rendered as effectively invisible. `periods` must be sorted ascending by
+ * startMs (deriveGoalPeriods already returns them that way). */
+export function goalPeriodAt(periods: GoalPeriod[], ms: number): GoalPeriod {
+  for (let i = periods.length - 1; i >= 0; i--) {
+    if (periods[i].startMs <= ms) return periods[i];
+  }
+  return periods[0];
+}
+
+export interface GoalSegment {
+  start: number;
+  end: number;
+  band: boolean;
+  goalLbs: number;
+  driftLbs: number;
+}
+
+/** Walks the visible range one day at a time, merging consecutive days into
+ * one segment only while band/goalLbs/driftLbs all keep matching — a
+ * day-stepping loop rather than interval math directly on `periods`, since
+ * maintenance-mode bands come from an entirely separate history and can
+ * re-segment a goal period that itself never changed value. A new segment's
+ * `start` is always the current loop day, not a lagging cursor — that
+ * lag was a second bug alongside goalPeriodAt's: every new segment used to
+ * start one day *before* its value actually took effect. */
+export function buildGoalSegments(
+  viewStartMs: number,
+  viewEndMs: number,
+  modeAtMs: (ms: number) => 'maintenance' | 'weightloss',
+  periods: GoalPeriod[],
+): GoalSegment[] {
+  const STEP = 86400000;
+  const segs: GoalSegment[] = [];
+  for (let ms = viewStartMs; ms <= viewEndMs; ms += STEP) {
+    const band = modeAtMs(ms) === 'maintenance';
+    const period = goalPeriodAt(periods, ms);
+    const last = segs[segs.length - 1];
+    if (last && last.band === band && last.goalLbs === period.goalLbs && last.driftLbs === period.maintenanceDriftLbs) {
+      last.end = ms;
+    } else {
+      segs.push({ start: ms, end: ms, band, goalLbs: period.goalLbs, driftLbs: period.maintenanceDriftLbs });
+    }
+  }
+  return segs;
+}
+
 /** Was `goalLbs` ever actually reached by the end of this period — i.e. did
  * the trailing GOAL_AVG_WINDOW_DAYS-day average dip to/below it before the
  * goal changed again? Same windowed-average concept computeGoalStatus uses

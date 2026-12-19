@@ -14,7 +14,7 @@ import { CUSTOM_RANGE_DAYS, customDateRangeMs } from '../../../lib/domain/ranges
 import { buildWeeklyDoseCycles, doseActiveAt, getDoseSchedule } from '../../../lib/domain/dosing';
 import { deriveGoalPeriods, wasGoalReachedByMs, type GoalPeriod } from '../../../lib/domain/goalHistory';
 import { deriveMaintenanceState, visibleMaintMarkers, type MaintenanceMarker } from '../../../lib/domain/maintenance';
-import { DOSE_PALETTE } from '../../../lib/theme';
+import { buildDoseColorMap } from '../../../lib/theme';
 import { AGGREGATE_OPTIONS, binPtsByUnit, buildTrendLines, fitTrendLine, type AggregateId, type TrendLineSeries } from '../../../lib/domain/trendLine';
 import { computeLogbook, toLbs } from '../../../lib/domain/weightSeries';
 import type { GistPayload } from '../../../lib/gist/types';
@@ -221,11 +221,10 @@ export function useWeightSeries(gist: GistPayload | undefined, range: UseRangePi
       })
       .filter((m) => m.ms >= viewStartMs && m.ms <= viewEndMs);
 
-    const doseColorMap = new Map<number, string>();
-    for (const p of points) {
-      const dose = doseAt(p.ms);
-      if (dose != null && !doseColorMap.has(dose)) doseColorMap.set(dose, DOSE_PALETTE[doseColorMap.size % DOSE_PALETTE.length]);
-    }
+    // Built from the full dose-cycle history, not the range-filtered `points`
+    // — otherwise a dose's color would shift whenever the selected date range
+    // changed which doses happen to appear first within it.
+    const doseColorMap = buildDoseColorMap(doseCycles.map((c) => c.doseMg));
     const colorForDose = (dose: number | null) => (dose == null ? '#8e8e93' : (doseColorMap.get(dose) ?? '#4a90d9'));
 
     // Stats are lifetime-based (allPoints), not scoped by the Data range

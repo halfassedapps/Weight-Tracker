@@ -1,6 +1,6 @@
 import { useMemo, useState, type RefObject } from 'react';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
-import { DOSE_PALETTE } from '../../../lib/theme';
+import { buildDoseColorMap } from '../../../lib/theme';
 import type { DoseSeries } from './useDoseSeries';
 
 const VW = 360;
@@ -22,7 +22,7 @@ interface TipState {
 
 export function Chart({ svgRef, series, showWeight }: ChartProps) {
   const [tip, setTip] = useState<TipState | null>(null);
-  const { periods, weightPts, doseAtMs, weightAtMs, maintMarkers, lifetimeStartMs, viewStartMs, viewEndMs } = series;
+  const { periods, allPeriods, weightPts, doseAtMs, weightAtMs, maintMarkers, lifetimeStartMs, viewStartMs, viewEndMs } = series;
 
   // l/r widened from 30 to 40 (when a secondary axis is shown) to make room
   // for the rotated "Weekly Dose (mg)" / "Weight (lbs)" axis titles outside
@@ -32,15 +32,10 @@ export function Chart({ svgRef, series, showWeight }: ChartProps) {
   const cH = VH - PAD.t - PAD.b;
   const xOf = (ms: number) => PAD.l + ((ms - viewStartMs) / (viewEndMs - viewStartMs || 1)) * cW;
 
-  // One color per distinct weekly-dose period, assigned in appearance order
-  // — matches WeightChart's DOSE_PALETTE cycling.
-  const doseColorMap = useMemo(() => {
-    const map = new Map<number, string>();
-    periods.forEach((p) => {
-      if (!map.has(p.doseMg)) map.set(p.doseMg, DOSE_PALETTE[map.size % DOSE_PALETTE.length]);
-    });
-    return map;
-  }, [periods]);
+  // Built from allPeriods (full lifetime history), not the range-filtered
+  // `periods` — matches WeightChart/DoseWeightLossChart's coloring so a
+  // dose's color is stable and doesn't shift when the selected range changes.
+  const doseColorMap = useMemo(() => buildDoseColorMap(allPeriods.map((p) => p.doseMg)), [allPeriods]);
   const colorForDose = (mg: number) => doseColorMap.get(mg) ?? '#4a90d9';
 
   const maxDoseMg = Math.max(...periods.map((p) => p.doseMg));

@@ -23,6 +23,9 @@ export interface WeightPoint {
 export interface DoseSeries {
   /** Visible weekly-dose step periods, clipped to the selected range. */
   periods: DosePeriod[];
+  /** Full lifetime weekly-dose periods, unclipped — for a stable per-dose
+   * color assignment that doesn't shift when the selected range changes. */
+  allPeriods: DosePeriod[];
   /** Weight overlay points, clipped to the same range. */
   weightPts: WeightPoint[];
   doseAtMs: (ms: number) => number | null;
@@ -97,6 +100,6 @@ export function useDoseSeries(gist: GistPayload | undefined, range: UseRangePick
     const maintMarkers = visibleMaintMarkers(gist.maintenanceHistory, viewStartMs, viewEndMs);
     const currentDoseMg = ds ? doseActiveAt(cycles, todayMs) : null;
 
-    return { periods, weightPts, doseAtMs, weightAtMs, maintMarkers, lifetimeStartMs, viewStartMs, viewEndMs, currentDoseMg };
+    return { periods, allPeriods, weightPts, doseAtMs, weightAtMs, maintMarkers, lifetimeStartMs, viewStartMs, viewEndMs, currentDoseMg };
   }, [gist, range.days, range.customStart, range.customEnd]);
 }

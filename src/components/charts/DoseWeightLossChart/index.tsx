@@ -3,7 +3,7 @@ import { Card } from '../../Card';
 import { useGistData } from '../../../hooks/useGistData';
 import { computeDoseWeightLossPeriods } from '../../../lib/domain/doseWeightLoss';
 import { computeLogbook } from '../../../lib/domain/weightSeries';
-import { DOSE_PALETTE } from '../../../lib/theme';
+import { buildDoseColorMap } from '../../../lib/theme';
 
 const CX = 140;
 const CY = 140;
@@ -29,7 +29,11 @@ export function DoseWeightLossChart() {
   if (error) return <p className="p-6 text-center text-sm text-red-600">Failed to load: {(error as Error).message}</p>;
   if (!gist || gist.injections.length < 2 || !periods || !periods.length) return null;
 
-  const dosePeriods = periods.map((p, i) => ({ ...p, color: DOSE_PALETTE[i % DOSE_PALETTE.length] }));
+  // Colored by dose value (same shared map WeightChart/DoseChart use), not
+  // by period index — so a dose that recurs (e.g. a reduction then a return
+  // to a prior level) still renders in the same color both times.
+  const doseColorMap = buildDoseColorMap(periods.map((p) => p.doseMg));
+  const dosePeriods = periods.map((p) => ({ ...p, color: doseColorMap.get(p.doseMg) ?? '#4a90d9' }));
 
   // Pie only shows periods where weight was lost; the table shows all.
   const pieSlices = dosePeriods.filter((p) => p.lostLbs > 0);

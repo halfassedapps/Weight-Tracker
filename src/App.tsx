@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminLogin } from './components/AdminLogin';
+import { ImportExportMenu } from './components/ImportExportMenu';
 import { InjectionDayBanner } from './components/InjectionDayBanner';
 import { Footer } from './components/layout/Footer';
 import { useAuth } from './hooks/useAuth';
@@ -49,7 +50,10 @@ function AppShell() {
                 </div>
               )}
             </div>
-            <AdminLogin />
+            <div className="flex items-start gap-3">
+              {isAdmin && <ImportExportMenu />}
+              <AdminLogin />
+            </div>
           </div>
           <nav className="mt-2 flex flex-wrap gap-2">
             <NavLink to="/" end className={tabLinkClass}>

@@ -16,16 +16,21 @@
 // path) — V2 has no separate local shadow state to back up, the Gist
 // already *is* the source of truth, so this just downloads the whole
 // current Gist payload as-is, which is a strictly more complete backup.
+//
+// Originally a standalone card at the top of the Weight tab; moved into a
+// collapsed header menu (same toggle pattern as AdminLogin) since it's a
+// once-in-a-while admin action, not something that needs permanent on-screen
+// real estate on every visit.
 import { useRef, useState } from 'react';
-import { Card } from './Card';
 import { useGistData } from '../hooks/useGistData';
 import { useGistWrite } from '../hooks/useGistWrite';
 import { mergeBpByMs, mergeCaloriesByDate, mergeEntriesByDate, msToLocalDate, processCSVText } from '../lib/domain/csv';
 
-export function CsvImportCard() {
+export function ImportExportMenu() {
   const { data: gist } = useGistData();
   const gistWrite = useGistWrite();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<'idle' | 'importing' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
@@ -63,43 +68,46 @@ export function CsvImportCard() {
   };
 
   return (
-    <Card className="px-3.5 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
+    <div className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="text-xs font-medium text-slate-400 hover:text-slate-600">
+        Import / Export
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 z-20 w-72 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-lg">
           <div className="text-[9px] uppercase tracking-wide text-slate-400">Import</div>
           <div className="text-[13px] font-semibold text-slate-900">Apple Health CSV export</div>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={exportBackup}
+              disabled={!gist}
+              className="text-[11px] font-semibold text-slate-900 bg-slate-100 rounded-full px-3 py-1.5 disabled:opacity-60"
+            >
+              Export backup
+            </button>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={status === 'importing'}
+              className="text-[11px] font-semibold text-white bg-blue-600 rounded-full px-3 py-1.5 disabled:opacity-60"
+            >
+              {status === 'importing' ? 'Importing…' : 'Choose File'}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".csv,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) onFile(file);
+              }}
+            />
+          </div>
+          {message && <div className={`mt-2 text-[11px] ${status === 'error' ? 'text-red-500' : 'text-green-600'}`}>{message}</div>}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={exportBackup}
-            disabled={!gist}
-            className="text-[11px] font-semibold text-slate-900 bg-slate-100 rounded-full px-3 py-1.5 disabled:opacity-60"
-          >
-            Export backup
-          </button>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={status === 'importing'}
-            className="text-[11px] font-semibold text-white bg-blue-600 rounded-full px-3 py-1.5 disabled:opacity-60"
-          >
-            {status === 'importing' ? 'Importing…' : 'Choose File'}
-          </button>
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".csv,.txt"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) onFile(file);
-          }}
-        />
-      </div>
-      {message && <div className={`mt-2 text-[11px] ${status === 'error' ? 'text-red-500' : 'text-green-600'}`}>{message}</div>}
-    </Card>
+      )}
+    </div>
   );
 }

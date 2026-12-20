@@ -289,7 +289,7 @@ export function Chart({
         const x2 = xOf(s.end);
         const segGoalY = yOf(s.goalLbs);
         const labelStr = `${s.band ? 'maintenance goal' : 'weight loss goal'}: ${s.goalLbs}`;
-        const labelFontSize = 6;
+        const labelFontSize = 4.5;
         const labelLetterSpacing = 0.2;
         const labelW = labelStr.length * labelFontSize * 0.62 + (labelStr.length - 1) * labelLetterSpacing;
         const MIN_LABEL_SEG_W = 70;

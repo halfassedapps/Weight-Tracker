@@ -190,17 +190,25 @@ export function GoalMilestoneBanner() {
         <div className="text-[13px] font-semibold mt-0.5" style={{ color: 'rgba(28,28,30,.65)' }}>
           {milestone.tag} — {status.currentLbs.toFixed(1)} lbs now, current goal {gist.goalLbs}
         </div>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => toggleMaintenanceMode('start')}
-            disabled={gistWrite.isPending || currentDoseMg == null}
-            className="mt-2.5 text-[12.5px] font-bold text-slate-900 rounded-full px-3.5 py-1.5 disabled:opacity-50"
-            style={{ background: 'rgba(255,255,255,.4)', border: '1px solid rgba(28,28,30,.25)' }}
-          >
-            Start Maintenance Mode →
-          </button>
-        )}
+        {isAdmin &&
+          (maintenanceMode ? (
+            <div
+              className="mt-2.5 text-[12.5px] font-bold text-slate-900 rounded-full px-3.5 py-1.5 inline-block"
+              style={{ background: 'rgba(255,255,255,.4)', border: '1px solid rgba(28,28,30,.25)' }}
+            >
+              Maintenance Started
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleMaintenanceMode('start')}
+              disabled={gistWrite.isPending || currentDoseMg == null}
+              className="mt-2.5 text-[12.5px] font-bold text-slate-900 rounded-full px-3.5 py-1.5 disabled:opacity-50"
+              style={{ background: 'rgba(255,255,255,.4)', border: '1px solid rgba(28,28,30,.25)' }}
+            >
+              Start Maintenance Mode →
+            </button>
+          ))}
       </div>
     </>
   );

@@ -35,7 +35,7 @@ function AppShell() {
   return (
     <>
       {!isShare && (
-        <header className="border-b border-slate-200 px-4 py-3">
+        <header className="relative border-b border-slate-200 px-4 py-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h1 className="text-lg font-semibold text-slate-900">Weight Tracker</h1>

@@ -67,13 +67,19 @@ export function ImportExportMenu() {
     }
   };
 
+  // The dropdown is positioned absolute against the header (the nearest
+  // `relative` ancestor — see App.tsx), not this trigger button, so it opens
+  // flush below the *entire* header including the tab nav row underneath it.
+  // Anchoring it to the button itself instead left it overlapping the nav
+  // tabs, since the button sits in the header's top row well above where the
+  // (dynamically-wrapping) nav row actually ends.
   return (
-    <div className="relative">
+    <>
       <button type="button" onClick={() => setOpen((o) => !o)} className="text-xs font-medium text-slate-400 hover:text-slate-600">
         Import / Export
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 z-20 w-72 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-lg">
+        <div className="absolute right-4 top-full mt-2 z-20 w-72 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-lg">
           <div className="text-[9px] uppercase tracking-wide text-slate-400">Import</div>
           <div className="text-[13px] font-semibold text-slate-900">Apple Health CSV export</div>
           <div className="mt-2.5 flex items-center gap-2">
@@ -108,6 +114,6 @@ export function ImportExportMenu() {
           {message && <div className={`mt-2 text-[11px] ${status === 'error' ? 'text-red-500' : 'text-green-600'}`}>{message}</div>}
         </div>
       )}
-    </div>
+    </>
   );
 }

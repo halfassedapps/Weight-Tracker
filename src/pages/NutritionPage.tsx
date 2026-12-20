@@ -43,6 +43,19 @@ export function NutritionPage() {
   const saveCalorieTarget = (n: number) => saveDatedTarget('calorieTargets', n);
   const saveProteinTarget = (n: number, dateStr: string) => saveDatedTarget('proteinTargets', n, dateStr);
 
+  // Removes one dated entry outright — for a stray/mistaken backdated edit,
+  // which otherwise has no way to go away (saveProteinTarget only ever sets
+  // a date, never clears one) and can silently keep winning over a later,
+  // intended edit of the same date range.
+  const deleteProteinTarget = async (dateStr: string): Promise<boolean> => {
+    try {
+      await gistWrite.mutateAsync((current) => ({ ...current, proteinTargets: current.proteinTargets.filter((t) => t.date !== dateStr) }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // For the protein floor's suggested-value markers (both the historical
   // per-day bar markers and the "current" hint while editing) — the 7-day
   // trailing average at each date, not raw single weigh-ins, so one noisy
@@ -98,6 +111,7 @@ export function NutritionPage() {
               proteinTargets={gist.proteinTargets}
               isAdmin={isAdmin}
               onSaveProteinTarget={saveProteinTarget}
+              onDeleteProteinTarget={deleteProteinTarget}
               maintenanceHistory={gist.maintenanceHistory}
               weightPts={weightPts}
             />

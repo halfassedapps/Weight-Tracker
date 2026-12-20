@@ -38,6 +38,7 @@ interface ProteinChartProps {
   proteinTargets: DatedTarget[];
   isAdmin: boolean;
   onSaveProteinTarget: (n: number, dateStr: string) => Promise<boolean>;
+  onDeleteProteinTarget: (dateStr: string) => Promise<boolean>;
   maintenanceHistory: MaintenanceHistoryEntry[];
   /** 7-day trailing average per date, ascending by ms — drives the per-bar
    * suggested-floor markers and the edit-box hint. */
@@ -65,6 +66,7 @@ export function ProteinChart({
   proteinTargets,
   isAdmin,
   onSaveProteinTarget,
+  onDeleteProteinTarget,
   maintenanceHistory,
   weightPts,
 }: ProteinChartProps) {
@@ -74,6 +76,7 @@ export function ProteinChart({
   const [draftDate, setDraftDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState('');
+  const [deletingDate, setDeletingDate] = useState<string | null>(null);
 
   const { maintenanceMode, maintenancePeriods } = deriveMaintenanceState(maintenanceHistory, todayMs);
   // Weight/mode-based suggested floor at an arbitrary date — mode is looked
@@ -130,6 +133,21 @@ export function ProteinChart({
     setSaving(false);
     if (ok) setEditing(false);
     else setSaveErr("Couldn't save — try again.");
+  };
+
+  // A stray dated entry (e.g. a retried edit that landed on the wrong date)
+  // otherwise has no way to go away — set-only via saveTarget above — and
+  // silently wins over any later entry with the same value, since
+  // targetActiveAt always picks whichever dated entry is most recent as of a
+  // given day. History is sorted newest-first so recent mistakes are the
+  // easiest to spot and remove.
+  const history = [...proteinTargets].sort((a, b) => b.date.localeCompare(a.date));
+  const deleteEntry = async (dateStr: string) => {
+    setDeletingDate(dateStr);
+    setSaveErr('');
+    const ok = await onDeleteProteinTarget(dateStr);
+    setDeletingDate(null);
+    if (!ok) setSaveErr("Couldn't delete — try again.");
   };
 
   const onMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -333,6 +351,25 @@ export function ProteinChart({
                 <button type="button" onClick={() => setDraftTarget(String(suggestedFloor))} className="font-semibold text-blue-600">
                   Use
                 </button>
+              </div>
+            )}
+            {history.length > 0 && (
+              <div className="basis-full flex items-center gap-2.5 flex-wrap text-[10.5px] text-slate-500">
+                <span className="text-slate-400">History:</span>
+                {history.map((h) => (
+                  <span key={h.date} className="inline-flex items-center gap-1">
+                    {h.date.slice(5)}: {h.target}g
+                    <button
+                      type="button"
+                      onClick={() => deleteEntry(h.date)}
+                      disabled={deletingDate === h.date}
+                      aria-label={`Delete ${h.date} entry`}
+                      className="text-red-500 disabled:opacity-50"
+                    >
+                      {deletingDate === h.date ? '…' : '×'}
+                    </button>
+                  </span>
+                ))}
               </div>
             )}
           </>

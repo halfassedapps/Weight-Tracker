@@ -52,6 +52,8 @@ interface Pt extends CalorieDayPoint {
    * from `target`, which is whatever floor the user actually had recorded
    * then. Null when there's no weight data to base it on. */
   suggested: number | null;
+  /** Which ratio `suggested` used — null alongside a null `suggested`. */
+  suggestedMode: 'maintenance' | 'weightloss' | null;
 }
 
 interface TipState extends Pt {
@@ -82,17 +84,19 @@ export function ProteinChart({
   // Weight/mode-based suggested floor at an arbitrary date — mode is looked
   // up historically (was this date inside a maintenance period?), not just
   // today's mode, so past days get the ratio that was actually active then.
-  const suggestedAt = (ms: number): number | null => {
+  const suggestedAt = (ms: number): { value: number; mode: 'maintenance' | 'weightloss' } | null => {
     const w = lbsAtMs(weightPts, ms);
     if (w == null) return null;
     const inMaintenance = maintenancePeriods.some((p) => ms >= p.startMs && ms <= p.endMs);
-    return Math.round((w / LBS_PER_KG) * (inMaintenance ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss));
+    const mode = inMaintenance ? 'maintenance' : 'weightloss';
+    return { value: Math.round((w / LBS_PER_KG) * PROTEIN_G_PER_KG[mode]), mode };
   };
 
   const pts: Pt[] = periodDaily.map((d) => {
     const target = targetActiveAt(proteinTargets, d.date);
     const value = d.Protein || 0;
-    return { ...d, target, tier: proteinTier(value, target), suggested: suggestedAt(d.ms) };
+    const sug = suggestedAt(d.ms);
+    return { ...d, target, tier: proteinTier(value, target), suggested: sug?.value ?? null, suggestedMode: sug?.mode ?? null };
   });
 
   const maxVal = Math.max(...pts.map((p) => Math.max(p.Protein || 0, p.target || 0, p.suggested || 0)), 20) * 1.15;
@@ -108,7 +112,7 @@ export function ProteinChart({
 
   const todayStr = msToLocalDate(Date.now());
   const currentTarget = targetActiveAt(proteinTargets, todayStr);
-  const suggestedFloor = suggestedAt(todayMs);
+  const todaySuggestion = suggestedAt(todayMs);
   const currentWeightLbs = lbsAtMs(weightPts, todayMs);
 
   const startEdit = () => {
@@ -251,7 +255,7 @@ export function ProteinChart({
         {tip &&
           (() => {
             const maintLabel = maintToggleLabel(tip.maint);
-            const TW = maintLabel ? 102 : 58;
+            const TW = maintLabel ? 102 : tip.suggested != null ? 78 : 58;
             const TH = 30 + (maintLabel ? 9 : 0);
             const tx = Math.max(PAD.l, Math.min(xOf(tip.ms) - TW / 2, PAD.l + CW - TW));
             const ty = PAD.t + 2;
@@ -272,7 +276,7 @@ export function ProteinChart({
                 )}
                 {tip.suggested != null && (
                   <text x={tx + TW / 2} y={ty + 28} textAnchor="middle" fontSize={4} fill="#6ba9e8">
-                    suggested {tip.suggested}g
+                    suggested {tip.suggestedMode === 'maintenance' ? 'maintenance' : 'weight loss'}: {tip.suggested}g
                   </text>
                 )}
                 {maintLabel && (
@@ -344,11 +348,11 @@ export function ProteinChart({
               Cancel
             </button>
             {saveErr && <span className="text-[11px] text-red-500">{saveErr}</span>}
-            {suggestedFloor != null && (
+            {todaySuggestion != null && (
               <div className="basis-full text-[10.5px] text-slate-400">
-                Suggested: {suggestedFloor}g ({maintenanceMode ? 'maintenance' : 'weight loss'} •{' '}
-                {(currentWeightLbs! / LBS_PER_KG).toFixed(1)} kg × {maintenanceMode ? PROTEIN_G_PER_KG.maintenance : PROTEIN_G_PER_KG.weightloss} g/kg){' '}
-                <button type="button" onClick={() => setDraftTarget(String(suggestedFloor))} className="font-semibold text-blue-600">
+                Suggested {maintenanceMode ? 'maintenance' : 'weight loss'}: {todaySuggestion.value}g ({(currentWeightLbs! / LBS_PER_KG).toFixed(1)} kg ×{' '}
+                {PROTEIN_G_PER_KG[todaySuggestion.mode]} g/kg){' '}
+                <button type="button" onClick={() => setDraftTarget(String(todaySuggestion.value))} className="font-semibold text-blue-600">
                   Use
                 </button>
               </div>

@@ -16,7 +16,7 @@ import { useGistWrite } from '../hooks/useGistWrite';
 import { msToLocalDate } from '../lib/domain/csv';
 import { getDoseSchedule, maintenanceCalorieSuggestion } from '../lib/domain/dosing';
 import { computeGoalStatus } from '../lib/domain/goal';
-import { deriveMaintenanceState } from '../lib/domain/maintenance';
+import { appendMaintenanceEntry, deriveMaintenanceState } from '../lib/domain/maintenance';
 import { upsertDatedTarget } from '../lib/domain/tdee';
 import { computeLogbook } from '../lib/domain/weightSeries';
 import { safeGetJSON, safeSetJSON } from '../lib/storage';
@@ -133,7 +133,7 @@ export function GoalMilestoneBanner() {
     if (currentDoseMg == null) return;
     const todayStr = msToLocalDate(Date.now());
     gistWrite.mutate((current) => {
-      const nextHistory = [...current.maintenanceHistory, { date: todayStr, action, doseMg: currentDoseMg }];
+      const nextHistory = appendMaintenanceEntry(current.maintenanceHistory, { date: todayStr, action, doseMg: currentDoseMg });
       let nextTargets = current.calorieTargets;
       if (action === 'start') {
         const auto = maintenanceCalorieSuggestion(current.calories, current.intervalsActivities?.calMap, Date.now());

@@ -19,7 +19,7 @@ import { getDoseSchedule } from '../../../lib/domain/dosing';
 import { BMI_RANGES, bmiCategory, lbsAtBmi } from '../../../lib/domain/format';
 import { computeGoalStatus } from '../../../lib/domain/goal';
 import { seedGoalHistoryIfEmpty, upsertGoalHistoryEntry } from '../../../lib/domain/goalHistory';
-import { deriveMaintenanceState } from '../../../lib/domain/maintenance';
+import { appendMaintenanceEntry, deriveMaintenanceState } from '../../../lib/domain/maintenance';
 import { TREND_PERIOD_OPTIONS, type AggregateId } from '../../../lib/domain/trendLine';
 import { computeLogbook } from '../../../lib/domain/weightSeries';
 import { safeSetItem } from '../../../lib/storage';
@@ -140,10 +140,11 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
       const status = maintenanceMode ? computeGoalStatus(computeLogbook(current.entries), n) : null;
       const shouldAutoStop = maintenanceMode && !status?.atGoal;
       const nextMaintenanceHistory = shouldAutoStop
-        ? [
-            ...current.maintenanceHistory,
-            { date: todayStr, action: 'stop' as const, doseMg: getDoseSchedule(current.injections, current.injSchedule, false)?.weeklyDose ?? 0 },
-          ]
+        ? appendMaintenanceEntry(current.maintenanceHistory, {
+            date: todayStr,
+            action: 'stop' as const,
+            doseMg: getDoseSchedule(current.injections, current.injSchedule, false)?.weeklyDose ?? 0,
+          })
         : current.maintenanceHistory;
       return {
         ...current,

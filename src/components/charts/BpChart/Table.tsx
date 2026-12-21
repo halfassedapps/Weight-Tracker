@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { NoteHoverPopover } from '../../NoteHoverPopover';
 import { bpCategory } from '../../../lib/domain/bloodPressure';
-import { maintToggleLabel } from '../../../lib/domain/maintenance';
+import { maintToggleLabel, visibleMaintMarkers } from '../../../lib/domain/maintenance';
 import { useAuth } from '../../../hooks/useAuth';
 import { useGistWrite } from '../../../hooks/useGistWrite';
 import type { MaintenanceHistoryEntry } from '../../../lib/gist/types';
@@ -71,19 +71,21 @@ export function Table({ series, maintenanceHistory }: { series: BpSeries; mainte
         const hasBp = r.systolic != null && r.diastolic != null;
         const cat = hasBp ? bpCategory(r.systolic!, r.diastolic!) : null;
         const prevMs = i > 0 ? flatRows[i - 1].ms : Infinity;
-        const maintHere = (maintenanceHistory ?? [])
-          .filter((h) => {
-            const ms = new Date(`${h.date}T12:00:00`).getTime();
-            return ms <= prevMs && ms > r.ms;
-          })
-          .sort((a, b) => a.date.localeCompare(b.date));
+        // visibleMaintMarkers dedupes same-date entries (last action wins) —
+        // needed since a double-click/double-tap can leave two identical
+        // back-to-back entries in a live Gist's maintenanceHistory, which
+        // would otherwise render as two duplicate dividers here.
+        const maintHere = visibleMaintMarkers(maintenanceHistory, r.ms + 1, prevMs);
         return (
           <div key={r.ms}>
-            {maintHere.map((h) => (
-              <div key={h.date + h.action} className="px-2.5 py-1 text-[10.5px] font-bold text-blue-600 bg-blue-50 border-b border-black/[.06]">
-                {maintToggleLabel(h.action)} · {md}
-              </div>
-            ))}
+            {maintHere.map((h) => {
+              const hMd = new Date(h.ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+              return (
+                <div key={h.ms} className="px-2.5 py-1 text-[10.5px] font-bold text-blue-600 bg-blue-50 border-b border-black/[.06]">
+                  {maintToggleLabel(h.action)} · {hMd}
+                </div>
+              );
+            })}
             <div
               title={cat?.label}
               className="grid grid-cols-[1.1fr_.9fr_.6fr_.6fr_1.4fr] px-2.5 py-1.5 text-[11px] border-b border-black/[.06] last:border-b-0"

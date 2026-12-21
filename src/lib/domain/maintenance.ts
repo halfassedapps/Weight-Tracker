@@ -64,6 +64,17 @@ export function visibleMaintMarkers(
     .sort((a, b) => a.ms - b.ms);
 }
 
+/** Appends a maintenance-toggle entry, skipping it if it would exactly
+ * duplicate the immediately-preceding one (same date + action) — guards
+ * against a double-click/double-tap firing the write twice before the
+ * triggering button's own disabled state catches up, which is how a real
+ * live Gist ended up with two identical back-to-back "start" entries. */
+export function appendMaintenanceEntry(history: MaintenanceHistoryEntry[], entry: MaintenanceHistoryEntry): MaintenanceHistoryEntry[] {
+  const last = history[history.length - 1];
+  if (last && last.date === entry.date && last.action === entry.action) return history;
+  return [...history, entry];
+}
+
 export function maintToggleLabel(action: MaintenanceAction | null | undefined): string | null {
   if (action === 'start') return 'Maintenance started';
   if (action === 'stop') return 'Maintenance ended → Weight loss mode';

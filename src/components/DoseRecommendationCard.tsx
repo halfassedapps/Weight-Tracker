@@ -28,7 +28,7 @@ import {
   maintenanceTdeeBreakdown,
   maintenanceDoseGuidance,
 } from '../lib/domain/dosing';
-import { deriveMaintenanceState } from '../lib/domain/maintenance';
+import { appendMaintenanceEntry, deriveMaintenanceState } from '../lib/domain/maintenance';
 import { GI_NAUSEA_BAD, GI_TOLERANCE_WINDOW_DAYS, targetActiveAt, upsertDatedTarget } from '../lib/domain/tdee';
 import { computeLogbook } from '../lib/domain/weightSeries';
 import { msToLocalDate } from '../lib/domain/csv';
@@ -216,7 +216,7 @@ export function DoseRecommendationCard({ onlyWhenMaintenance = false, collapsibl
     const stopDateStr = msToLocalDate(Date.now());
     gistWrite.mutate((current) => ({
       ...current,
-      maintenanceHistory: [...current.maintenanceHistory, { date: stopDateStr, action: 'stop' as const, doseMg: stopDoseMg }],
+      maintenanceHistory: appendMaintenanceEntry(current.maintenanceHistory, { date: stopDateStr, action: 'stop' as const, doseMg: stopDoseMg }),
     }));
   };
 

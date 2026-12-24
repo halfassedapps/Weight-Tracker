@@ -9,6 +9,7 @@ import { GraphTableToggle } from '../shared/GraphTableToggle';
 import { RangePickerSelect } from '../shared/RangePickerSelect';
 import { Stat } from '../shared/Stat';
 import { useAuth } from '../../../hooks/useAuth';
+import { useBodyScanImages } from '../../../hooks/useBodyScans';
 import { useGistData } from '../../../hooks/useGistData';
 import { useGistWrite } from '../../../hooks/useGistWrite';
 import { useRangePicker } from '../../../hooks/useRangePicker';
@@ -81,6 +82,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
     safeSetItem(LS_SHOW_ANNOTATIONS_KEY, String(v));
   };
   const series = useWeightSeries(gist, range, { aggregate, trendDays, trendModes });
+  const { data: scanImages } = useBodyScanImages();
   const svgRef = useRef<SVGSVGElement>(null);
 
   const [annoModal, setAnnoModal] = useState<'new' | WeightAnnotation | null>(null);
@@ -461,6 +463,7 @@ export function WeightChart({ forceViewOnly = false }: WeightChartProps = {}) {
           goalLbs={gist.goalLbs}
           hideInjections={forceViewOnly || !showInjections}
           annotations={showAnnotations ? gist.weightAnnotations : []}
+          scanImages={forceViewOnly ? [] : scanImages}
           isAdmin={isAdmin}
           onAddAnnotation={isAdmin ? () => setAnnoModal('new') : undefined}
           onEditAnnotation={isAdmin ? (a) => setAnnoModal(a) : undefined}

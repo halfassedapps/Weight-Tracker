@@ -4,6 +4,7 @@ import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
 import { buildGoalSegments, goalPeriodAt } from '../../../lib/domain/goalHistory';
 import { TodayMarker } from '../shared/TodayMarker';
+import type { BodyScanImage } from '../../../hooks/useBodyScans';
 import type { WeightAnnotation } from '../../../lib/gist/types';
 import type { GoalChangeMarker, WeightSeries } from './useWeightSeries';
 
@@ -39,6 +40,8 @@ interface ChartProps {
   /** Share view only — flattens the per-dose line coloring so a public link never implies dosing history. */
   hideInjections?: boolean;
   annotations: WeightAnnotation[];
+  /** ZOZOFit 3D-scan dates — rendered as small icons on the x-axis with a hover popover showing the scan image. */
+  scanImages?: BodyScanImage[];
   /** Admin-only controls (add/edit/delete) — pills themselves always render, same as V1's share view. */
   isAdmin?: boolean;
   onAddAnnotation?: () => void;
@@ -63,6 +66,7 @@ export function Chart({
   goalLbs,
   hideInjections = false,
   annotations,
+  scanImages = [],
   isAdmin = false,
   onAddAnnotation,
   onEditAnnotation,
@@ -70,6 +74,7 @@ export function Chart({
   const [tip, setTip] = useState<TipState | null>(null);
   const [annoTip, setAnnoTip] = useState<string | null>(null);
   const [addBtnTip, setAddBtnTip] = useState(false);
+  const [scanTip, setScanTip] = useState<string | null>(null);
   const annoHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, goalPeriods, goalChangeMarkers, viewStartMs, viewEndMs } = series;
   const points = displayPts;
@@ -216,6 +221,14 @@ export function Chart({
     }
     return ticks;
   }, [viewStartMs, viewEndMs]);
+
+  const scanMarkers = useMemo(
+    () =>
+      scanImages
+        .map((s) => ({ ...s, ms: new Date(`${s.date}T12:00:00`).getTime() }))
+        .filter((s) => s.ms >= viewStartMs && s.ms <= viewEndMs),
+    [scanImages, viewStartMs, viewEndMs],
+  );
 
   const onMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -455,6 +468,29 @@ export function Chart({
 
       {todayMs >= viewStartMs && todayMs <= viewEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={PAD.t + CH} chartWidth={VW} />}
 
+      {/* Body-scan markers — a small camera-icon on the x-axis at each
+          ZOZOFit scan date; hovering shows the scan image itself, same
+          popover placement convention as the weight-point tooltip above
+          (clamped inside the plot area, flipped above the axis since
+          that's always where there's room). */}
+      {scanMarkers.map((m) => {
+        const mx = xOf(m.ms);
+        const my = PAD.t + CH;
+        return (
+          <g
+            key={m.date}
+            style={{ cursor: 'pointer' }}
+            onMouseEnter={() => setScanTip(m.date)}
+            onMouseLeave={() => setScanTip((t) => (t === m.date ? null : t))}
+          >
+            <rect x={mx - 4.5} y={my - 4.5} width={9} height={9} fill="transparent" />
+            <rect x={mx - 3} y={my - 2.1} width={6} height={4.4} rx={0.7} fill="#fff" stroke="#8e5fd0" strokeWidth={0.6} />
+            <rect x={mx - 1.2} y={my - 3} width={2.4} height={1} rx={0.3} fill="#8e5fd0" />
+            <circle cx={mx} cy={my + 0.3} r={1.2} fill="none" stroke="#8e5fd0" strokeWidth={0.55} />
+          </g>
+        );
+      })}
+
       {/* Weight line, colored per active dose */}
       {doseSegments.map((seg, i) => (
         <path
@@ -496,9 +532,10 @@ export function Chart({
         );
       })}
 
-      {/* Hover tooltip — suppressed while an annotation popover is open, same as V1 */}
+      {/* Hover tooltip — suppressed while an annotation popover is open, same as V1 (and now while a scan-marker popover is open, same reason: no point stacking two popovers over each other). */}
       {tip &&
         !annoTip &&
+        !scanTip &&
         (() => {
           const maintLabel = maintToggleLabel(tip.maint);
           // The period active at the hovered date, not the global current
@@ -547,6 +584,30 @@ export function Chart({
                   {line}
                 </text>
               ))}
+            </g>
+          );
+        })()}
+
+      {/* Scan-marker popover — rendered after the weight line/trend lines
+          (not back where the x-axis icons themselves sit) so the image
+          isn't drawn underneath the plotted data, which is the whole
+          point of showing it. */}
+      {scanTip &&
+        (() => {
+          const m = scanMarkers.find((s) => s.date === scanTip);
+          if (!m) return null;
+          const mx = xOf(m.ms);
+          const PW = 58;
+          const PH = 82;
+          const px = Math.max(PAD.l, Math.min(mx - PW / 2, PAD.l + CW - PW));
+          const py = Math.max(PAD.t, PAD.t + CH - PH - 9);
+          return (
+            <g style={{ pointerEvents: 'none' }}>
+              <rect x={px} y={py} width={PW} height={PH} rx={3} fill="#fff" stroke="rgba(0,0,0,.15)" strokeWidth={0.6} />
+              <image href={m.url} x={px + 2} y={py + 2} width={PW - 4} height={PH - 16} preserveAspectRatio="xMidYMid slice" />
+              <text x={px + PW / 2} y={py + PH - 5} textAnchor="middle" fontSize={4.3} fontWeight={700} fill="#1c1c1e">
+                {fmtShort(m.date)}
+              </text>
             </g>
           );
         })()}

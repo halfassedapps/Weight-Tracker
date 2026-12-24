@@ -92,7 +92,7 @@ export function ProgressVideosCard() {
   const segments = videos.filter((v) => v !== fullTerm).sort((a, b) => a.startDate.localeCompare(b.startDate));
 
   return (
-    <Card title="Progress Videos">
+    <Card title="Body Morph">
       <div className="p-3 flex flex-wrap gap-2.5">
         {fullTerm && <VideoThumb video={fullTerm} onPlayVideo={setPlaying} badge="Full Term" />}
         {segments.map((v) => (

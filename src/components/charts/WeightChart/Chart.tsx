@@ -4,6 +4,7 @@ import { wrapText } from '../../../lib/domain/format';
 import { maintToggleLabel } from '../../../lib/domain/maintenance';
 import { buildGoalSegments, goalPeriodAt } from '../../../lib/domain/goalHistory';
 import { TodayMarker } from '../shared/TodayMarker';
+import { ScanModal } from '../../ScanModal';
 import type { BodyScanImage } from '../../../hooks/useBodyScans';
 import type { WeightAnnotation } from '../../../lib/gist/types';
 import type { GoalChangeMarker, WeightSeries } from './useWeightSeries';
@@ -75,6 +76,7 @@ export function Chart({
   const [annoTip, setAnnoTip] = useState<string | null>(null);
   const [addBtnTip, setAddBtnTip] = useState(false);
   const [scanTip, setScanTip] = useState<string | null>(null);
+  const [viewingScan, setViewingScan] = useState<BodyScanImage | null>(null);
   const annoHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { displayPts, trendLines, doseAt, doseChanges, modeAtMs, maintMarkers, goalPeriods, goalChangeMarkers, viewStartMs, viewEndMs } = series;
   const points = displayPts;
@@ -257,13 +259,14 @@ export function Chart({
   }
 
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${VW} ${VH}`}
-      className="block w-full h-auto"
-      onMouseMove={onMouseMove}
-      onMouseLeave={() => setTip(null)}
-    >
+    <>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${VW} ${VH}`}
+        className="block w-full h-auto"
+        onMouseMove={onMouseMove}
+        onMouseLeave={() => setTip(null)}
+      >
       {/* Maintenance band — each segment at its own period's goal ± drift,
           not necessarily today's. */}
       {goalSegs
@@ -469,10 +472,10 @@ export function Chart({
       {todayMs >= viewStartMs && todayMs <= viewEndMs && <TodayMarker x={xOf(todayMs)} top={PAD.t} bottom={PAD.t + CH} chartWidth={VW} />}
 
       {/* Body-scan markers — a small camera-icon on the x-axis at each
-          ZOZOFit scan date; hovering shows the scan image itself, same
-          popover placement convention as the weight-point tooltip above
-          (clamped inside the plot area, flipped above the axis since
-          that's always where there's room). */}
+          ZOZOFit scan date. Hovering shows a quick preview (the chart's own
+          360x200 viewBox is too small to make a "full size" preview actually
+          more readable than the grid on the Progress Videos tab); clicking
+          opens the same full-size modal that tab's own thumbnails use. */}
       {scanMarkers.map((m) => {
         const mx = xOf(m.ms);
         const my = PAD.t + CH;
@@ -482,6 +485,7 @@ export function Chart({
             style={{ cursor: 'pointer' }}
             onMouseEnter={() => setScanTip(m.date)}
             onMouseLeave={() => setScanTip((t) => (t === m.date ? null : t))}
+            onClick={() => setViewingScan(m)}
           >
             <rect x={mx - 4.5} y={my - 4.5} width={9} height={9} fill="transparent" />
             <rect x={mx - 3} y={my - 2.1} width={6} height={4.4} rx={0.7} fill="#fff" stroke="#8e5fd0" strokeWidth={0.6} />
@@ -597,14 +601,19 @@ export function Chart({
           const m = scanMarkers.find((s) => s.date === scanTip);
           if (!m) return null;
           const mx = xOf(m.ms);
-          const PW = 58;
-          const PH = 82;
+          const PW = 60;
+          const PH = 96;
           const px = Math.max(PAD.l, Math.min(mx - PW / 2, PAD.l + CW - PW));
           const py = Math.max(PAD.t, PAD.t + CH - PH - 9);
           return (
             <g style={{ pointerEvents: 'none' }}>
               <rect x={px} y={py} width={PW} height={PH} rx={3} fill="#fff" stroke="rgba(0,0,0,.15)" strokeWidth={0.6} />
-              <image href={m.url} x={px + 2} y={py + 2} width={PW - 4} height={PH - 16} preserveAspectRatio="xMidYMid slice" />
+              {/* "meet" (not "slice") — the scan is a tall portrait shot, and
+                  slice/cover would crop its head and feet off just to fill a
+                  box of this aspect ratio. Click opens the uncropped,
+                  full-size image for anything this peek is still too small
+                  to read. */}
+              <image href={m.url} x={px + 2} y={py + 2} width={PW - 4} height={PH - 16} preserveAspectRatio="xMidYMid meet" />
               <text x={px + PW / 2} y={py + PH - 5} textAnchor="middle" fontSize={4.3} fontWeight={700} fill="#1c1c1e">
                 {fmtShort(m.date)}
               </text>
@@ -687,6 +696,8 @@ export function Chart({
             </g>
           );
         })()}
-    </svg>
+      </svg>
+      {viewingScan && <ScanModal scan={viewingScan} onClose={() => setViewingScan(null)} />}
+    </>
   );
 }

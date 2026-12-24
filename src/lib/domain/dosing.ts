@@ -88,11 +88,16 @@ export interface DoseSchedule {
 }
 
 /** Unifies schedule/cadence math: current per-injection dose, doses/week
- * (continuous, not just 1 or 2), and the resulting true weekly total. */
+ * (continuous, not just 1 or 2), and the resulting true weekly total.
+ * `nowMs` only affects how far `nextInjMs` gets advanced past a missed,
+ * un-logged scheduled slot — defaulted rather than threaded through every
+ * caller, most of which only want injPerWeek/weeklyDose and never look at
+ * nextInjMs at all. */
 export function getDoseSchedule(
   injections: Injection[] | undefined,
   injSchedule: InjSchedule,
   splitManual: boolean,
+  nowMs: number = Date.now(),
 ): DoseSchedule | null {
   if (!injections || injections.length === 0) return null;
   const sortedInj = [...injections].sort((a, b) => a.date.localeCompare(b.date));
@@ -120,9 +125,23 @@ export function getDoseSchedule(
 
   const weeklyDose = lastDose * injPerWeek;
 
-  const nextInjMs = scheduleActive
+  let nextInjMs = scheduleActive
     ? (nextScheduledMs(lastInjMs, injSchedule, lastInjMs) ?? lastInjMs + injInterval * 86400000)
     : lastInjMs + injInterval * 86400000;
+
+  // The above is always just "the one slot right after the last logged
+  // dose" — if that slot was never logged (skipped, or simply not yet
+  // today), it stays stuck there forever rather than tracking forward to
+  // whatever's actually next. Keep advancing (by calendar date, not exact
+  // time-of-day, so "today" still counts even once its AM/PM hour has
+  // technically passed) until it's today or later. Guard-capped at two
+  // years of weekly cycles so a degenerate schedule can't spin forever.
+  const todayStr = msToLocalDate(nowMs);
+  for (let guard = 0; guard < 104 && msToLocalDate(nextInjMs) < todayStr; guard++) {
+    const advanced = scheduleActive ? nextScheduledMs(nextInjMs, injSchedule, lastInjMs) : nextInjMs + injInterval * 86400000;
+    if (advanced == null) break;
+    nextInjMs = advanced;
+  }
 
   return {
     sortedInj,

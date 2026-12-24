@@ -92,6 +92,40 @@ describe('getDoseSchedule', () => {
     expect(ds?.intervalActive).toBe(true);
     expect(ds?.injPerWeek).toBe(3.5);
   });
+
+  it('advances nextInjMs to today when a scheduled slot was missed and today is also scheduled', () => {
+    // Reproduces a real report: schedule is Sun(pm)/Thu(am), last logged dose
+    // was a Thursday, the following Sunday went un-logged, and "now" is the
+    // Thursday after that — also a scheduled day, not yet logged. Before the
+    // fix, nextInjMs stayed stuck on that missed Sunday forever.
+    const lastThu: Injection[] = [{ date: '2026-12-17', doseMg: 2.25 }]; // a Thursday
+    const nextThuMs = new Date('2026-12-24T12:00:00').getTime(); // the following Thursday
+    const ds = getDoseSchedule(
+      lastThu,
+      [
+        { day: 0, ampm: 'pm' },
+        { day: 4, ampm: 'am' },
+      ],
+      false,
+      nextThuMs,
+    );
+    expect(msToLocalDate(ds!.nextInjMs)).toBe('2026-12-24');
+  });
+
+  it('does not advance nextInjMs past a still-upcoming scheduled slot', () => {
+    const lastThu: Injection[] = [{ date: '2026-12-17', doseMg: 2.25 }];
+    const stillSaturdayMs = new Date('2026-12-19T12:00:00').getTime(); // one day before that Sunday's own slot
+    const ds = getDoseSchedule(
+      lastThu,
+      [
+        { day: 0, ampm: 'pm' },
+        { day: 4, ampm: 'am' },
+      ],
+      false,
+      stillSaturdayMs,
+    );
+    expect(msToLocalDate(ds!.nextInjMs)).toBe('2026-12-20'); // the Sunday right after lastThu, untouched
+  });
 });
 
 describe('dedupCycles / doseActiveAt', () => {
